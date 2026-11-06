@@ -3,6 +3,7 @@ import type { MetricsSnapshot, WindowMetrics, Distribution, OppStats } from './m
 import { WINDOW_IDS } from './metricsTypes';
 import type { ProfileView } from '../../profile/profileView';
 import { PROFILE_SKILLS } from '../../profile/profileView';
+import { readSkill, type ReadingStatus } from '../../profile/profileReading';
 import type { TapeEntry } from './eventTape';
 import type { SessionStatus } from '../../scenes/session/sessionController';
 import { DASH, fmtNum, fmtMs, fmtPercent, fmtSample } from './format';
@@ -140,30 +141,34 @@ function windowSection(
   };
 }
 
+const READING_LABEL: Record<ReadingStatus, string> = { defined: '', insufficient: 'dado insuficiente', absent: 'sem variedade' };
+
 function profileSection(p: ProfileView): ViewSection {
   const rows: ViewRow[] = [];
   for (const skill of PROFILE_SKILLS) {
     for (const clock of ['trait', 'state'] as const) {
-      const conf = p.confidence(skill, clock);
+      const reading = readSkill(p, skill, clock);
+      const conf = reading.confidence;
       rows.push({
         id: `${skill}.${clock}`,
         cells: [
           skill,
           clock === 'trait' ? 'traço' : 'estado',
-          fmtNum(p.domain(skill, clock)),
+          fmtNum(reading.domain),
           fmtNum(conf),
-          fmtNum(p.deficit(skill, clock)),
+          fmtNum(reading.domain === null ? null : 1 - reading.domain),
           fmtNum(p.omission(skill, clock)),
-          fmtSample(p.sampleSize(skill, clock)),
+          fmtSample(reading.exposure),
           fmtPercent(Math.min(1, conf / CONFIDENCE_TARGET)),
+          READING_LABEL[reading.status],
         ],
       });
     }
   }
-  rows.push({ id: 'dim7', cells: ['dimensão 7', 'não ligada', DASH, DASH, DASH, DASH, DASH, DASH] });
+  rows.push({ id: 'dim7', cells: ['dimensão 7', 'não ligada', DASH, DASH, DASH, DASH, DASH, DASH, DASH] });
   return {
     id: 'profile', title: 'Perfil',
-    columns: ['dimensão', 'relógio', 'domínio', 'confiança', 'déficit', 'omissão', 'amostra', 'progresso'],
+    columns: ['dimensão', 'relógio', 'domínio', 'confiança', 'déficit', 'omissão', 'amostra', 'progresso', 'leitura'],
     rows,
   };
 }

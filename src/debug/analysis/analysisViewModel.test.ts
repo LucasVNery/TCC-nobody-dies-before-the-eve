@@ -3,6 +3,7 @@ import { mk } from './testing/events';
 import { MetricsAggregator } from './metricsAggregator';
 import { buildAnalysisView, diffView, type AnalysisInput, type AnalysisView } from './analysisViewModel';
 import { PROFILE_SKILLS, type ProfileView } from '../../profile/profileView';
+import { ProfileAccumulator } from '../../profile/profileAccumulator';
 import type { SessionStatus } from '../../scenes/session/sessionController';
 
 function profile(conf: number | ((s: string) => number), domain: number | null = null): ProfileView {
@@ -79,6 +80,36 @@ describe('buildAnalysisView', () => {
     expect(p.rows[0].cells[7]).toBe('50%');
     const hi = sec(buildAnalysisView(input({ profile: profile(0.9) })), 'profile');
     expect(hi.rows[0].cells[7]).toBe('100%');
+  });
+
+  it('profile section has a final "leitura" column and every row has one cell per column', () => {
+    const p = sec(buildAnalysisView(input({ profile: profile(0.3, 0.5) })), 'profile');
+    expect(p.columns[p.columns.length - 1]).toBe('leitura');
+    for (const r of p.rows) expect(r.cells).toHaveLength(p.columns.length);
+    expect(p.rows.find((r) => r.id === 'dim7')!.cells[8]).toBe('—');
+  });
+
+  it('a profile with 3 actions flags weapon_repertoire as "dado insuficiente" with a dash domain', () => {
+    const acc = new ProfileAccumulator();
+    acc.recordAction('light', 'bow');
+    acc.recordAction('heavy', 'sword_shield');
+    acc.recordAction('light', 'heavy_weapon');
+    const p = sec(buildAnalysisView(input({ profile: acc })), 'profile');
+    const row = p.rows.find((r) => r.id === 'weapon_repertoire.state')!;
+    expect(row.cells[2]).toBe('—');
+    expect(row.cells[8]).toBe('dado insuficiente');
+  });
+
+  it('a profile with 20 actions of a single kind shows "sem variedade"', () => {
+    const acc = new ProfileAccumulator();
+    for (let i = 0; i < 20; i++) acc.recordAction('light', 'bow');
+    acc.applyEncounterBoundary(); // pending evidence only counts once folded
+    acc.applyRoomBoundary();
+    const p = sec(buildAnalysisView(input({ profile: acc })), 'profile');
+    const row = p.rows.find((r) => r.id === 'action_repertoire.state')!;
+    expect(row.cells[2]).toBe('—');
+    expect(row.cells[8]).toBe('sem variedade');
+    expect(p.rows.find((r) => r.id === 'punish.state')!.cells[8]).toBe('dado insuficiente');
   });
 
   it('registry shows the short ids (8 chars), version, run/room/encounter and write failures', () => {
