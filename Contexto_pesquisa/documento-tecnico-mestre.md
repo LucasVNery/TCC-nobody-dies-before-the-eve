@@ -494,7 +494,7 @@ combate ──▶ eventos ──▶ oportunidades ──▶ perfil descritivo �
 |---|---|---|---|
 | Observação | Eventos de combate tipados no barramento | ✅ | — |
 | Oportunidades | Registra o que o jogo **ofereceu** (denominador) e o desfecho | ✅ | ⬜ |
-| Perfil descritivo | Sete dimensões com domínio e confiança (seis ligadas) | ✅ | ⬜ (ICC) |
+| Perfil descritivo | Sete dimensões com domínio e confiança (seis ligadas); leitura com status (4.3) | ✅ | 🟡 V0.1 (confirmatória parcial: estilos e ICC); V0.2 pré-registrada, não executada |
 | Log e reconstrução | Persistência local; perfil sempre reconstruível | ✅ (🟡 no navegador) | ✅ equivalência testada |
 | Preditor sequencial | Prevê a próxima ação | ⬜ | ⬜ |
 | Boss (validação) | Consome perfil e modelo | ⬜ | ⬜ |
@@ -587,6 +587,10 @@ confiança(s) = contagem_s / (contagem_s + κ_H)                         κ_H = 
 | 7 | Uso de espaço | — | A | Reposicionamentos aproveitados ÷ total | — | ⛔ sem eixo Z | — |
 
 **Dimensão 6, janela segura.** Um ataque é *paciente* se nenhum inimigo consegue atingir o jogador durante a parte **não cancelável** da ação (`lockedMs`). `predictThreatMs` simula a máquina de estados do inimigo **fase a fase** e devolve em quantos ms ele atingiria o alvo (`null` = seguro, nunca "desconhecido"). O modelo contínuo tem **viés de até ≈ 16 ms** em relação ao jogo discreto, sempre conservador, documentado e coberto por um teste de equivalência simulação-contra-realidade. De 12/09 a 30/09 a exposição era o comprometimento total; mudou com o combate B porque a recuperação passou a ser cancelável.
+
+### Leitura com status (`ProfileReading`)
+
+Sobre o `ProfileView`, sem tocar no `ProfileAccumulator`, a camada de leitura (`src/profile/profileReading.ts`) devolve por dimensão e relógio `{ domínio, confiança, exposição, status }`, com `status` ∈ `defined` | `insufficient` | `absent`. Nas dimensões de entropia (1, 2, 4), com menos de 8 ações efetivas (contagem decaída, `MIN_EFFECTIVE_EVIDENCE` = 8) o domínio é `null` e o status `insufficient`; com dados suficientes e um único rótulo usado, `null` e `absent` (o comportamento não existe, ao contrário de faltar dado). Nas dimensões de razão, `insufficient` só sem nenhuma oportunidade. A `exposição` é o volume (`sampleSize`) ao lado da taxa. Quando o status é `defined` o número do domínio não muda. O chefe segue lendo só `confidence()` e não muda; o efeito vivo é a HUD de análise. A validação por simulação desta leitura (V1 a V9) está pré-registrada em `experiments/v0/v02-preregistro.md` e **não foi executada**.
 
 ### Dois relógios, mesma mecânica de esquecimento
 
@@ -739,8 +743,9 @@ O autor pediu que o trabalho do novo ambiente também deixe **mais completo o qu
 
 | Lacuna | Efeito | Proposta | Etapa |
 |---|---|---|---|
-| Regra de ≥ 8 ações por segmento para calcular `H` (spec v2 §3.3 b) | Entropia instável com poucas amostras; só a confiança `κ_H` atenua | **Aplicada na análise offline (0.0.4)**, em `experiments/v0/windowValues.ts` (`MIN_ACTIONS_FOR_ENTROPY = 8`): com menos de 8 ações o domínio das dims 1, 2 e 4 é `null`. A contagem usa os **eventos brutos** da janela (`obs.action` e `obs.defense` depois do último `obs.reset`), não a contagem decaída; para o repertório de armas conta **só** as ações com `weaponId` (o `utility` não entra). O `sampleSize` informado continua sendo o valor decaído. O perfil **ao vivo** do jogo (`ProfileAccumulator`) **não** foi alterado | ✅ análise; 🔵 perfil ao vivo |
+| Regra de ≥ 8 ações por segmento para calcular `H` (spec v2 §3.3 b) | Entropia instável com poucas amostras; só a confiança `κ_H` atenua | **Aplicada na análise offline (0.0.4)**, em `experiments/v0/windowValues.ts` (`MIN_ACTIONS_FOR_ENTROPY = 8`): com menos de 8 ações o domínio das dims 1, 2 e 4 é `null`. A contagem usa os **eventos brutos** da janela (`obs.action` e `obs.defense` depois do último `obs.reset`), não a contagem decaída; para o repertório de armas conta **só** as ações com `weaponId` (o `utility` não entra). O `sampleSize` informado continua sendo o valor decaído. O perfil **ao vivo** do jogo (`ProfileAccumulator`) **não** foi alterado. **Resolvida na camada de leitura (ruling R1 do Perfil v1):** `ProfileReading` aplica a regra ao vivo com a contagem **efetiva** (decaída, ≥ 8), sem mexer no acumulador nem no `GAME_VERSION`; a equivalência com a regra offline é a hipótese V8 da V0.2 (pré-registrada, não executada) | ✅ análise; ✅ leitura (R1); 🟡 V8 não executada |
 | Nenhuma ação usava o tipo `utility` | A dim 2 nunca atingia entropia máxima | Resolvido na 0.0.4: o uso de item é a ação `utility`, sem `weaponId` | ✅ 0.0.4 (🟡 playtest) |
+| `null` ambíguo: indefinido por falta de dado vs comportamento ausente (V0.1 `LEITURA.md`) | O perfil entregava um número só; não separava os dois significados | **Resolvida** em `ProfileReading`: `insufficient` (poucos dados) contra `absent` (dados suficientes, um único rótulo) | ✅ leitura (R1); 🟡 V2 (V0.2) não executada |
 | Omissão calculada, mas não consumida | Sinal diagnóstico invisível | Exibir na HUD (M8) | ✅ E1 (exibida no painel) |
 | Relógio `state` (γ = 0,55) sem consumidor | Código sem uso | Exibir na HUD; usar no boss, se couber | ✅ E1 (relógio estado exibido; uso no boss segue em aberto) |
 | Três dos seis motivos de invalidação são emitidos | Janelas de outras origens ainda contam como válidas | Emitir os demais quando surgirem as situações | futuro |
@@ -1177,7 +1182,7 @@ O desenvolvimento usou o **Claude Code** (assistente de programação da Anthrop
 
 - Dados anteriores ao leque angular (07/09) e à versão `0.0.2+combatB` não são comparáveis com os atuais nas dimensões afetadas. A versão `0.0.3+viewB` (17/10/2026) também separa os dados: a mira passou a partir do centro do hurtbox (a vista retangular daquele dia foi descartada em 19/10, sem dados oficiais).
 - Viés de discretização da previsão de ameaça (≈ 16 ms, conservador).
-- A regra de 8 ações mínimas por segmento de `H` vale só na análise offline (eventos brutos da janela); o perfil ao vivo do jogo não a aplica.
+- A regra de 8 ações mínimas por segmento de `H` vale na análise offline (eventos brutos da janela) e, desde o Perfil v1 (ruling R1), na camada de leitura (`ProfileReading`, contagem efetiva); o `ProfileAccumulator` não a aplica e a equivalência (V8) está pré-registrada, não executada.
 - Os resultados da V0 de 21/10/2026 (versão `0.0.3`) não cobrem as mecânicas da `0.0.4` (estamina, *lunge*, itens) nem da `0.0.5` (elite, janelas novas): são piloto arquivado.
 - **Limitações conhecidas da 0.0.5:** a previsão de ameaça (`threatPrediction`), no ramo de perseguição, ignora o atraso do primeiro ataque, a pausa e a pancada (o perfil ao vivo da paciência fica levemente errado durante a perseguição); após um *parry* a recuperação dura 500 ms e a janela de punição 750 ms (herdado); os efeitos visuais do feedback não foram verificados jogando.
 - `retreat` é **inferido**, não observado.
