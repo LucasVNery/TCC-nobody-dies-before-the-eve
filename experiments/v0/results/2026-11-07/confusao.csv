@@ -1,0 +1,8 @@
+verdadeiro,agressivo,evasivo,bloqueador,paciente,variado,repetitivo,aleatorio
+agressivo,20,0,0,0,0,0,0
+evasivo,0,20,0,0,0,0,0
+bloqueador,0,0,20,0,0,0,0
+paciente,0,0,0,20,0,0,0
+variado,0,0,0,0,10,0,10
+repetitivo,0,0,0,0,0,20,0
+aleatorio,0,0,0,0,11,0,9

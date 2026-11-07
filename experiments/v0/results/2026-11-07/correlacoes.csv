@@ -1,0 +1,16 @@
+a,b,n,rho,within_style_mean,styles_used
+weapon_repertoire,action_repertoire,1770,0.775,0.553,5
+weapon_repertoire,punish,1766,-0.460,-0.039,5
+weapon_repertoire,defensive_repertoire,725,0.103,-0.095,4
+weapon_repertoire,distance,1770,0.462,0.180,5
+weapon_repertoire,patience,1770,-0.464,-0.113,5
+action_repertoire,punish,3113,-0.569,-0.184,6
+action_repertoire,defensive_repertoire,1412,-0.032,-0.131,5
+action_repertoire,distance,3121,-0.170,0.050,6
+action_repertoire,patience,3121,-0.417,-0.041,6
+punish,defensive_repertoire,1613,0.070,0.090,6
+punish,distance,4192,-0.106,-0.134,7
+punish,patience,4192,0.579,0.189,7
+defensive_repertoire,distance,1620,0.120,-0.353,6
+defensive_repertoire,patience,1620,-0.411,0.061,6
+distance,patience,4200,-0.134,-0.035,7
