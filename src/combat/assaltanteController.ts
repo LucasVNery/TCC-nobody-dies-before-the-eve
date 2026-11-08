@@ -13,6 +13,7 @@ import { PARRY_BONUS_RECOVERY_MS } from './actionDefs';
 import { ELITE, ELITE_TELEGRAPH_MS, type AttackKind } from './eliteDefs';
 import { predictThreatMs, type ChaseTelegraphConfig, type ChaseTelegraphSnapshot } from './threatPrediction';
 import type { ThreatAssessor } from './patience';
+import { NEUTRAL_TUNING, PRESSURE_CONFIG, tuningFor, type EnemyTuning } from '../enemy/pressure';
 
 /** The plain swing's telegraph; the real value logged as windows_ms.telegraph_swing. */
 export const TELEGRAPH_MS = ELITE_TELEGRAPH_MS.swing;
@@ -27,6 +28,10 @@ const lungeWindowMs = (long: boolean): number =>
 /** Travel of a long charge toward a player `distance` away: past them by the overshoot, never below the short lunge's. */
 const longTravelFor = (distance: number): number =>
   Math.min(LONG_LUNGE.maxTravel, Math.max(LUNGE.maxTravel, distance + LONG_LUNGE.overshoot));
+
+/** Lunge cooldown under a tuning scale: the shared constant untouched at scale 1, never below the floor otherwise. */
+const scaledCooldownMs = (baseMs: number, scale: number): number =>
+  scale === 1 ? baseMs : Math.max(PRESSURE_CONFIG.lungeCooldownFloorMs, baseMs * scale);
 
 /** Presentation view of the wind-up in progress; progress runs 0..1 across the current telegraph. */
 export interface TelegraphView {
@@ -96,6 +101,10 @@ export class AssaltanteController implements ThreatAssessor {
   private barrageRemaining = 0;
   private barragePauseMs = 0;
   private barrageStrikeActive = false;
+  /** Per-encounter enemy tuning (wisdom W × kiting k); NEUTRAL_TUNING keeps the 0.0.7 behavior exactly. */
+  private _tuning: EnemyTuning = NEUTRAL_TUNING;
+  private _wisdom = 0;
+  private _kitingLevel = 0;
 
   constructor(
     private bus: EventBus<GameEvents>,
@@ -196,7 +205,49 @@ export class AssaltanteController implements ThreatAssessor {
   }
 
   private get chaseSpeed(): number {
-    return ASSALTANTE_CHASE_SPEED * this.advanceMult;
+    return ASSALTANTE_CHASE_SPEED * this.advanceMult * this.tuning.chaseSpeedMult;
+  }
+
+  /** Chase speed in px/s right now (boss advance and enemy tuning included). */
+  get currentChaseSpeed(): number {
+    return this.chaseSpeed;
+  }
+
+  /** Tuning in effect: always NEUTRAL_TUNING in boss mode (the boss ignores W/k). */
+  get tuning(): EnemyTuning {
+    return this.bossMaxHp !== null ? NEUTRAL_TUNING : this._tuning;
+  }
+
+  /** Wisdom W last received (0 by default). */
+  get wisdom(): number {
+    return this._wisdom;
+  }
+
+  /** Kiting level k last received (0 by default, back to 0 on respawn). */
+  get kitingLevel(): number {
+    return this._kitingLevel;
+  }
+
+  /** Sets the tuning directly. Ignored in boss mode (bossMaxHp !== null). */
+  setTuning(t: EnemyTuning): void {
+    if (this.bossMaxHp !== null) return;
+    this._tuning = t;
+  }
+
+  /** New wisdom W (once per non-boss encounter start, from RunDirector): recomputes tuningFor(W, k). */
+  setWisdom(w: number): void {
+    this._wisdom = w;
+    this.retune();
+  }
+
+  /** New kiting level k (every step from Encounter, when enabled): recomputes tuningFor(W, k). */
+  setKitingLevel(k: number): void {
+    this._kitingLevel = k;
+    this.retune();
+  }
+
+  private retune(): void {
+    this.setTuning(this._wisdom === 0 && this._kitingLevel === 0 ? NEUTRAL_TUNING : tuningFor(this._wisdom, this._kitingLevel));
   }
 
   /**
@@ -330,7 +381,7 @@ export class AssaltanteController implements ThreatAssessor {
 
   /** The mandatory pause since the last pattern and the first-attack delay since birth are both over. */
   private get patternReady(): boolean {
-    return this.ageMs >= ELITE.firstAttackDelayMs && this.sincePatternMs >= ELITE.patternPauseMs;
+    return this.ageMs >= ELITE.firstAttackDelayMs && this.sincePatternMs >= this.tuning.patternPauseMs;
   }
 
   /**
@@ -416,6 +467,8 @@ export class AssaltanteController implements ThreatAssessor {
     this.bossMaxHp = null;
     this.advanceMult = 1;
     this.clearBarrage();
+    // k is per encounter (W stays until RunDirector sends the next one).
+    if (this._kitingLevel !== 0) this.setKitingLevel(0);
   }
 
   private closeOpenWindows(reason: InvalidReason): void {
@@ -493,7 +546,7 @@ export class AssaltanteController implements ThreatAssessor {
         this.state === 'idle' || this.state === 'chasing'
           ? this.barrageRemaining > 0
             ? Math.max(0, this.barragePauseMs - this.sincePatternMs)
-            : Math.max(0, ELITE.firstAttackDelayMs - this.ageMs, ELITE.patternPauseMs - this.sincePatternMs)
+            : Math.max(0, ELITE.firstAttackDelayMs - this.ageMs, this.tuning.patternPauseMs - this.sincePatternMs)
           : 0,
     };
     const config: ChaseTelegraphConfig = {
@@ -504,7 +557,7 @@ export class AssaltanteController implements ThreatAssessor {
       recoveryMs: this.state === 'recovering' ? this.recoveryDurationMs : RECOVERY_MS,
       reach: this.swingReach,
       halfAngleRad: ATTACK_HALF_ANGLE_RAD,
-      patternPauseMs: ELITE.patternPauseMs,
+      patternPauseMs: this.tuning.patternPauseMs,
     };
     if (this.state === 'attacking' && this.patternKind !== 'swing') {
       return this.patternThreatMs(config, snapshot, target, horizonMs);
@@ -593,7 +646,8 @@ export class AssaltanteController implements ThreatAssessor {
         patternReady: this.patternReady,
         ...(this._bodyScale !== 1 ? { reachScale: this._bodyScale } : {}),
       };
-      const rule = choosePatternRule(bb, this.prng);
+      const tuning = this.tuning;
+      const rule = choosePatternRule(bb, this.prng, tuning.lungeWeightMult);
       this._activeRuleId = rule.id;
       if (rule.pattern === 'swing' || rule.pattern === 'combo' || rule.pattern === 'slam') {
         this.startPattern(rule.pattern, dx, dy, distanceToPlayer);
@@ -605,8 +659,9 @@ export class AssaltanteController implements ThreatAssessor {
         this.lungeLong = distanceToPlayer > LUNGE.maxDistance;
         this.lungeTelegraphMs = this.lungeLong ? LONG_LUNGE.telegraphMs : LUNGE.telegraphMs;
         this.lungeMaxTravel = this.lungeLong ? longTravelFor(distanceToPlayer) : LUNGE.maxTravel;
-        if (this.lungeLong) this.chargeCooldownMs = LONG_LUNGE.cooldownMs;
-        else this.lungeCooldownMs = LUNGE.cooldownMs;
+        const scale = tuning.lungeCooldownScale;
+        if (this.lungeLong) this.chargeCooldownMs = scaledCooldownMs(LONG_LUNGE.cooldownMs, scale);
+        else this.lungeCooldownMs = scaledCooldownMs(LUNGE.cooldownMs, scale);
         this._attackDirection = distanceToPlayer > 0 ? normalizeVelocity(dx, dy) : this._attackDirection;
         this.bus.emit('enemy.attack_start', { kind: 'lunge' });
         this.activeOppId = this.opp.open('dodge', 'assaltante.lunge', lungeWindowMs(this.lungeLong));

@@ -10,6 +10,7 @@ import { GAME_VERSION } from './schema';
 import { HabitEvidence } from '../boss/habitEvidence';
 import { planBoss } from '../boss/bossPlanner';
 import type { BossConfig } from '../boss/bossConfig';
+import { computeWisdom } from '../enemy/wisdom';
 
 export interface TelemetryStackOptions {
   /** The live profile — freshly rebuilt from the stored log on load. */
@@ -25,6 +26,12 @@ export interface TelemetryStackOptions {
   history?: readonly LoggedEvent[];
   /** Opt-in boss room: habit evidence from `history` + the live log drives the boss plan. */
   boss?: { config?: BossConfig; afterEncounters?: number };
+  /**
+   * Opt-in enemy tuning. `wisdom`: W from the live profile (`source: 'profile'`) or a fixed value, read at each
+   * non-boss encounter start, plus the in-fight kiting detector. Absent: the 0.0.7 enemy, log bit-identical.
+   * `archer` is reserved for the ranged enemy (not wired yet).
+   */
+  enemies?: { wisdom?: { source: 'profile' } | { fixed: number }; archer?: { chance: number } };
 }
 
 export interface TelemetryStack {
@@ -72,6 +79,17 @@ export function createTelemetryStack(opts: TelemetryStackOptions): TelemetryStac
     const live = evidence;
     recorder.subscribe((e) => live.apply(e));
   }
+  const wisdomOpt = opts.enemies?.wisdom;
+  let wisdom: (() => number) | undefined;
+  if (wisdomOpt) {
+    encounter.enemyTuningEnabled = true;
+    if ('fixed' in wisdomOpt) {
+      const fixed = wisdomOpt.fixed;
+      wisdom = () => fixed;
+    } else {
+      wisdom = () => computeWisdom(opts.accumulator);
+    }
+  }
   const director = new RunDirector({
     encounter,
     snapshots: opts.accumulator,
@@ -84,6 +102,7 @@ export function createTelemetryStack(opts: TelemetryStackOptions): TelemetryStac
           bossConfig: boss.config,
         }
       : {}),
+    ...(wisdom ? { wisdom } : {}),
   });
   const closeAbandonedRun = (run: AbandonedRun): void => {
     recorder.withIndices(run, () => {

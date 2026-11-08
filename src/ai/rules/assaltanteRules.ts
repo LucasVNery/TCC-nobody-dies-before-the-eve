@@ -77,15 +77,21 @@ export const ASSALTANTE_RULES: Rule[] = [
 
 /**
  * Weighted draw among the attack rules whose precondition holds; chase when none is eligible.
- * The PRNG is consumed only when at least one pattern is eligible.
+ * The PRNG is consumed only when at least one pattern is eligible (one draw, whatever the multiplier).
+ * `lungeWeightMult` scales the lunge's weight inside the sum and the roll only; omitted (or 1) it is the 0.0.7 draw.
  */
-export function choosePatternRule(bb: Blackboard, prng: Prng): Rule {
+export function choosePatternRule(bb: Blackboard, prng: Prng, lungeWeightMult = 1): Rule {
   const eligible = ASSALTANTE_RULES.filter((r) => r.pattern !== undefined && r.precond(bb));
   if (eligible.length === 0) return ASSALTANTE_RULES.find((r) => r.id === 'assaltante.chase')!;
-  const total = eligible.reduce((sum, r) => sum + ELITE_PATTERN_WEIGHTS[r.pattern!], 0);
+  // At mult 1 the weight is the shared constant itself (no arithmetic), so the default draw stays bit-identical.
+  const weight = (r: Rule): number =>
+    r.pattern === 'lunge' && lungeWeightMult !== 1
+      ? ELITE_PATTERN_WEIGHTS.lunge * lungeWeightMult
+      : ELITE_PATTERN_WEIGHTS[r.pattern!];
+  const total = eligible.reduce((sum, r) => sum + weight(r), 0);
   let roll = prng.next() * total;
   for (const r of eligible) {
-    roll -= ELITE_PATTERN_WEIGHTS[r.pattern!];
+    roll -= weight(r);
     if (roll < 0) return r;
   }
   return eligible[eligible.length - 1];

@@ -19,6 +19,7 @@ import { isPatientAttack } from './patience';
 import { ProjectileSystem } from './projectile';
 import { ItemSystem, ITEM } from '../game/items';
 import type { BossBrain } from '../boss/bossBrain';
+import { KitingDetector } from '../enemy/pressure';
 
 export class Encounter<P extends ProfileSink = ProfileAccumulator> {
   readonly bus: EventBus<GameEvents>;
@@ -31,6 +32,13 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
   readonly items: ItemSystem;
   /** Optional profile-driven boss brain; null keeps the plain elite behavior. */
   boss: BossBrain | null = null;
+  /** Kiting level k of the current encounter (reset on every enemy respawn). */
+  readonly kiting = new KitingDetector();
+  /**
+   * Opt-in enemy tuning (set by the telemetry stack's `enemies` option): when on, the kiting level is fed to the
+   * Assaltante every step outside the boss room. Off by default, which keeps the 0.0.7 behavior.
+   */
+  enemyTuningEnabled = false;
   // Player position at the end of the previous step, for the measured speed.
   private prevPlayerPos: Vec2 | null = null;
   /**
@@ -125,6 +133,7 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
   respawnEnemy(position: Vec2, reason: InvalidReason): void {
     // No hitStop.reset(): the killing blow's freeze must survive the respawn that follows it.
     this.assaltante.respawn(position, reason);
+    this.kiting.reset();
     this.projectiles.clear();
     this.defenseRecordedThisAttack = false;
     this.firstLandingProcessed = false;
@@ -279,6 +288,10 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
         (this.assaltante.state === 'idle' || this.assaltante.state === 'chasing') &&
         !this.assaltante.isBarraging;
       this.boss.step(stepMs, { playerBlocking: this.player.isBlocking, playerSpeed, distance: distance - reachBonus, bossFree });
+    }
+    if (this.enemyTuningEnabled && this.boss === null) {
+      this.kiting.step(stepMs, distance);
+      this.assaltante.setKitingLevel(this.kiting.level);
     }
   }
 

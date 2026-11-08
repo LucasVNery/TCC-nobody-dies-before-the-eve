@@ -62,6 +62,11 @@ export interface RunDirectorOptions {
   /** Encounters cleared in a run before the boss room (default BOSS_AFTER_ENCOUNTERS). */
   bossAfterEncounters?: number;
   bossConfig?: BossConfig;
+  /**
+   * Enemy wisdom W in [0,1], called once per non-boss encounter start (after the previous encounter's profile
+   * boundaries were applied) and handed to the Assaltante. Without it the enemy keeps the neutral tuning.
+   */
+  wisdom?: () => number;
 }
 
 /**
@@ -189,6 +194,7 @@ export class RunDirector {
     encounter.assaltante.reseed((seed ^ 0x5eed11) >>> 0);
     encounter.resetPlayer(PLAYER_START); // also restores the base dash cooldown
     encounter.respawnEnemy(pickSpawn(this.prng, PLAYER_START), 'source_interrupted');
+    this.applyWisdom();
     this.bus.emit('run.start', { run_idx: this._runIdx, seed });
     this.bus.emit('room.enter', { room_idx: 0 });
     this.bus.emit('encounter.start', { enc_idx: 0 });
@@ -216,7 +222,14 @@ export class RunDirector {
       this.bus.emit('room.enter', { room_idx: this._roomIdx });
     }
     if (toBoss) this.enterBossRoom();
+    else this.applyWisdom();
     this.bus.emit('encounter.start', { enc_idx: this._encIdx });
+  }
+
+  /** Non-boss encounter start: reads W once and hands it to the enemy (no-op without the `wisdom` option). */
+  private applyWisdom(): void {
+    if (!this.opts.wisdom) return;
+    this.opts.encounter.assaltante.setWisdom(this.opts.wisdom());
   }
 
   /**
