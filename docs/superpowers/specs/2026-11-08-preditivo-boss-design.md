@@ -89,7 +89,7 @@ Agentes sintéticos contra três chefes: **C0** sem previsão (parâmetros atuai
 
 ## 8. Decomposição em sub-projetos e ordem (recomendação)
 
-1. **5b-1 Preditor + avaliação offline** (seções 4–5): biblioteca pura em `src/predictor/`, harness e pré-registro. Não toca o jogo. Entrega a curva acurácia × jogo (P2) e a calibração (P4). *Começar por aqui.*
+1. **5b-1 Preditor + avaliação offline** (seções 4–5): biblioteca pura em `src/predictor/`, harness e pré-registro. Não toca o jogo. Entrega a curva acurácia × jogo (P2) e a calibração (P4). *Começar por aqui.* **Implementado em 2026-11-08 no branch `preditor-5b1` (872500d), só smoke; a execução completa espera as decisões da seção 11.**
 2. **5b-2 Persistência e HUD de previsão**: modelo persistido com o perfil e painel com acurácia acumulada, confiança e curva de calibração (M16 do documento técnico).
 3. **6a Chefe consome a previsão** (seção 6) com `W`, sem o portão `facedBoss` e sem a entrada em 3 runs; evento `boss.prediction`; `GAME_VERSION` sobe.
 4. **6b Validação por ablação** (seção 7).
@@ -109,3 +109,18 @@ Cada passo termina com testes, revisão e playtest antes do próximo; 5b-1 pode 
 - Alfabeto grande demais dilui contagens; se P1 falhar, reduzir faixas de contexto antes de trocar de modelo.
 - Resultado favorável só em agentes estacionários: declarar na tese.
 - O chefe que ajusta o próprio comportamento muda a distribuição do jogador (não estacionária); coberto parcialmente pelas mitigações da seção 6.
+
+## 11. Achados do 5b-1 e decisões pendentes antes da execução completa
+
+Revisão final (2026-11-08). Nenhum vazamento encontrado; prequencial confere. O smoke (3 jogadores por estilo, 6 runs; números descritivos, não resultados) trouxe um achado de desenho:
+
+- **O controle negativo P3 falhou no smoke** (aleatório: N-grama acima da linha A por 0,104 após corrigir o cancelamento; antes 0,159; limite 0,03). Diagnóstico: o *agente* aleatório escolhe de forma independente, mas o *fluxo de símbolos* tem estrutura do jogo (faixa de distância e fase do inimigo vêm do estado do jogo; defesas são desfechos cronometrados pelo ataque inimigo). A linha A (mais frequente) é o comparador errado para esse fluxo. Num fluxo só de classe e sem cancelamentos, P3 passou (mediana −0,031) e o repetitivo deixou de passar em P1: P1 e P3 medem o mesmo artefato.
+- **Corrigido (872500d):** `player.cancel` com `by:'attack'` não é decisão (spec §4); P5 com tolerância `cd < -EPS`; curva por ordinal de run com evidência; texto de P3 cita a estrutura do jogo.
+- **Decisões do autor (nada disso foi alterado no código):**
+  1. **Alvo e baseline (C2):** (a) P3' em fluxo só de classe, sem cancelamentos, e/ou (b) linha A condicionada ao contexto (A_ctx = classe mais frequente dada faixa e fase no momento da decisão), com o N-grama condicionado ao mesmo contexto. Conforme §6, o alvo do chefe é a *classe de resposta* com faixa e fase como contexto conhecido, não parte do símbolo previsto. Registrar como emenda ao pré-registro citando este diagnóstico; manter as linhas P1/P3 atuais como secundárias.
+  2. **Cancelamentos por `move`/`dash`:** continuam contando como decisão; decidir se fazem parte do alvo.
+  3. **`player.defense` é desfecho, não tentativa** (só dispara em esquiva/bloqueio bem-sucedidos): declarar na tese ou contar `player.dodge` como a decisão de esquiva.
+  4. **P4:** ECE sobre todos os passos de jogadores com >= 200 decisões (como está) ou só a partir do passo 200.
+  5. **P1:** decidir contra a linha A apenas (como está) ou contra A e B (§5 diz as duas; B tem acerto ~0 porque quase não há repetição consecutiva).
+  6. Métricas do §5 ainda não implementadas: decomposição de Brier, entropia condicional por estilo e entropia da distribuição; `decay = 0,9` é valor não calibrado.
+  7. Limiares provisórios da §9.
