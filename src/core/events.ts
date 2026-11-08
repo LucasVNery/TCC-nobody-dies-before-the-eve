@@ -6,6 +6,7 @@ import type { ProfileSnapshotPayload } from '../profile/types';
 import type { ItemKind } from '../game/items';
 import type { AttackKind } from '../combat/eliteDefs';
 import type { BossAdaptRecord } from '../boss/types';
+import type { WisdomTierId, EnemyTypeId } from '../enemy/wisdom';
 
 export interface PlayerActionPayload {
   actionId: string;
@@ -68,6 +69,15 @@ export interface EncounterBoundaryPayload {
   enc_idx: number;
 }
 
+/** Logged right after encounter.start of a non-boss encounter when enemy wisdom is on: the W frozen for it. */
+export interface EncounterEnemyWisdomPayload {
+  /** Exact wisdom W in [0,1] (float, not rounded). */
+  w: number;
+  tier: WisdomTierId;
+  enemy_type: EnemyTypeId;
+  enc_idx: number;
+}
+
 export interface ProfileSnapshotEventPayload {
   /** true when the room was cut short by the player's death. */
   partial: boolean;
@@ -108,6 +118,7 @@ export type GameEvents = {
   'room.enter': RoomEnterPayload;
   'encounter.start': EncounterBoundaryPayload;
   'encounter.end': EncounterBoundaryPayload;
+  'encounter.enemy_wisdom': EncounterEnemyWisdomPayload;
   'profile.snapshot': ProfileSnapshotEventPayload;
   'player.death': EmptyPayload;
   'enemy.death': EmptyPayload;

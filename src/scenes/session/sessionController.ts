@@ -143,6 +143,8 @@ export class SessionController {
       onRunEnd: () => void this.persist(),
       history: boot.history,
       boss: { config: this.opts.bossConfig },
+      // The game plays the wisdom-tuned enemy (0.0.8); the agents/V0 build their own stacks without it.
+      enemies: { wisdom: { source: 'profile' } },
     });
     opts.onStackReady?.(this._stack, boot.history);
 

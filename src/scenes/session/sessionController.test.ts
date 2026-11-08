@@ -64,6 +64,20 @@ describe('SessionController', () => {
     expect(c.stack.evidence).toBeTruthy();
   });
 
+  it('turns enemy wisdom on in the game: the first encounter logs encounter.enemy_wisdom from the profile', async () => {
+    const store = new MemoryEventStore();
+    const c = controller(fakePlatform({ store }).platform);
+    await c.start();
+    expect(c.stack.encounter.enemyTuningEnabled).toBe(true);
+    await c.persist();
+    const events = await store.readAll();
+    const wisdom = events.filter((e) => e.type === 'encounter.enemy_wisdom');
+    expect(wisdom).toHaveLength(1);
+    expect(wisdom[0]).toMatchObject({ w: 0, tier: 'incompetente', enemy_type: 'assaltante', enc_idx: 0 });
+    expect(c.stack.director.enemyWisdom).toBe(0);
+    await c.shutdown();
+  });
+
   it('start on an empty store creates a player, starts run 0 and logs session.start with persistent=false for a memory store', async () => {
     const store = new MemoryEventStore();
     const { platform } = fakePlatform({ store });
@@ -77,7 +91,7 @@ describe('SessionController', () => {
     const events = await store.readAll();
     expect(events[0].type).toBe('session.start');
     expect(events[0].persistent).toBe(false);
-    expect(events[0].config_version).toBe('0.0.7-c1'); // bumped for the 1.7x boss body and 150 ms barrage pause
+    expect(events[0].config_version).toBe('0.0.8-c1'); // bumped for enemy wisdom (WISDOM_TIERS + PRESSURE_CONFIG)
     expect(events[0].windows_ms).toEqual(windowsMs());
     expect(events.some((e) => e.type === 'run.start' && e.run_idx === 0)).toBe(true);
     expect(await store.getMeta('player_id')).toBe(c.status().playerId);

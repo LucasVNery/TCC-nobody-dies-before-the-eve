@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import type { ItemKind } from '../../game/items';
 import { STAMINA_MAX } from '../../combat/stamina';
 import type { HotkeyGates } from '../input/debugKeys';
+import { wisdomTier } from '../../enemy/wisdom';
 
 const NO_DEV_KEYS: HotkeyGates = { toolKeys: false, debugKeys: false };
 
@@ -34,6 +35,8 @@ export interface GameplayHudData {
   encTotal: number;
   /** True in the boss room: the indicator reads BOSS ROOM, the boss bar shows and the plain enemy HP is dropped. */
   bossRoom?: boolean;
+  /** Wisdom W of the current encounter (shown as "Inimigo: <degrau>"); null/absent hides the line. */
+  enemyWisdom?: number | null;
 }
 
 const STAMINA_FLASH_MS = 300;
@@ -89,6 +92,11 @@ export function encounterLine(m: Pick<GameplayHudData, 'room' | 'enc' | 'encTota
   return m.bossRoom ? 'BOSS ROOM' : `ENCONTRO ${m.room} · INIMIGO ${m.enc}/${m.encTotal}`;
 }
 
+/** Plain-text enemy wisdom line ("Inimigo: <degrau>"); '' when wisdom is off or in the boss room (null). */
+export function enemyWisdomLine(w: number | null | undefined): string {
+  return w === null || w === undefined ? '' : `Inimigo: ${wisdomTier(w).label}`;
+}
+
 /** Small run tag. */
 export function runTag(run: number): string {
   return `run ${run}`;
@@ -126,6 +134,7 @@ export class GameplayHud {
   private readonly runText: Phaser.GameObjects.Text;
   private staminaFlashUntil = 0;
   private readonly indicatorText: Phaser.GameObjects.Text;
+  private readonly wisdomText: Phaser.GameObjects.Text;
   private readonly bannerText: Phaser.GameObjects.Text;
   private readonly bossBar: Phaser.GameObjects.Graphics;
   private readonly bossLabel: Phaser.GameObjects.Text;
@@ -155,11 +164,13 @@ export class GameplayHud {
     this.helpText.setVisible(false);
     this.runText.setFontSize(13).setColor('#aaaaaa');
     this.indicatorText = scene.add.text(640, 8, '', { fontFamily: 'monospace', fontSize: '28px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5, 0);
+    // Plain text under the indicator; hidden in the boss room, where the boss bar takes this band.
+    this.wisdomText = scene.add.text(640, 42, '', { fontFamily: 'monospace', fontSize: '16px', color: '#ffffff' }).setOrigin(0.5, 0);
     this.bannerText = scene.add.text(640, 300, 'BOSS ROOM', { fontFamily: 'monospace', fontSize: '84px', color: '#ff5252', fontStyle: 'bold', stroke: '#000000', strokeThickness: 8 }).setOrigin(0.5).setAlpha(0).setVisible(false);
     this.bossBar = scene.add.graphics().setVisible(false);
     this.bossLabel = scene.add.text(640, BOSS_BAR_Y + BOSS_BAR_HEIGHT / 2, '', { fontFamily: 'monospace', fontSize: '14px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5).setVisible(false);
     this.noticeText = scene.add.text(640, 640, '', { fontFamily: 'monospace', fontSize: '14px', color: '#ff8a80' }).setOrigin(0.5).setVisible(false);
-    const all = [this.statusText, this.staminaText, this.runText, this.weaponText, this.hintText, this.helpText, this.indicatorText, this.bannerText, this.bossBar, this.bossLabel, this.noticeText];
+    const all = [this.statusText, this.staminaText, this.runText, this.weaponText, this.hintText, this.helpText, this.indicatorText, this.wisdomText, this.bannerText, this.bossBar, this.bossLabel, this.noticeText];
     for (const t of all) t.setScrollFactor(0);
     this.bossBar.setDepth(0);
     this.bannerText.setDepth(10);
@@ -177,6 +188,8 @@ export class GameplayHud {
     this.runText.setText(runTag(m.run));
     this.runText.setPosition(1270 - this.runText.width, 10);
     this.indicatorText.setText(encounterLine(m));
+    const wisdom = enemyWisdomLine(m.bossRoom ? null : m.enemyWisdom);
+    this.wisdomText.setText(wisdom).setVisible(wisdom !== '');
     this.updateBoss(m);
     const item = m.heldItem ? ITEM_LABELS[m.heldItem] : '-';
     this.weaponText.setText(`Arma: ${m.weaponLabel} · Item: ${item}${m.powerActive ? ' · PODER' : ''}`);

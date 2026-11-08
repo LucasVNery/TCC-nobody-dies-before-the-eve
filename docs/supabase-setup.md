@@ -146,7 +146,7 @@ select f.*
 from public.events_flat f
 where (f.user_id, f.session_id) in (
   select user_id, session_id from public.events_flat
-  where type = 'session.start' and event ->> 'game_version' = '0.0.7'
+  where type = 'session.start' and event ->> 'game_version' = '0.0.8'
 )
 order by f.user_id, f.session_id, f.seq;
 

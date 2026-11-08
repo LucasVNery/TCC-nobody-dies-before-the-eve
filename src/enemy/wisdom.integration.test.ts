@@ -31,13 +31,18 @@ function build(enemies?: TelemetryStackOptions['enemies'], accumulator = new Pro
   return { stack, runEnds };
 }
 
-/** Plays the scripted bot until 3 runs have ended (fixed tick budget, same for every stack). */
-function threeRuns(enemies?: TelemetryStackOptions['enemies']): { json: string; runs: number } {
+/**
+ * Plays the scripted bot until 3 runs have ended (fixed tick budget, same for every stack). The game log minus the
+ * `encounter.enemy_wisdom` metadata (logged only when wisdom is on) and minus `seq`, which that event shifts.
+ */
+function threeRuns(enemies?: TelemetryStackOptions['enemies']): { json: string; runs: number; wisdomEvents: number } {
   const { stack, runEnds } = build(enemies);
   stack.startSession(INFO, null);
   let guard = 0;
   while (runEnds.count < 3 && guard++ < 100) runBot(stack, 600);
-  return { json: JSON.stringify(stack.recorder.drain()), runs: runEnds.count };
+  const log = stack.recorder.drain();
+  const game = log.filter((e) => e.type !== 'encounter.enemy_wisdom').map(({ seq: _seq, ...rest }) => rest);
+  return { json: JSON.stringify(game), runs: runEnds.count, wisdomEvents: log.length - game.length };
 }
 
 /** Player stands still where it starts; kept alive. Counts enemy.attack_start over `ms`. */
@@ -107,11 +112,13 @@ function newEncounter(): Encounter {
 }
 
 describe('enemy tuning integration (opt-in)', () => {
-  it('(a) without enemies, and with wisdom fixed 0, the 3-run log is bit-identical', () => {
+  it('(a) without enemies, and with wisdom fixed 0, the 3-run log is bit-identical (apart from the wisdom event)', () => {
     const plain = threeRuns();
     const fixed0 = threeRuns({ wisdom: { fixed: 0 } });
     const plainAgain = threeRuns();
     expect(plain.runs).toBeGreaterThanOrEqual(3);
+    expect(plain.wisdomEvents).toBe(0);
+    expect(fixed0.wisdomEvents).toBeGreaterThan(0);
     expect(fixed0.json).toBe(plain.json);
     expect(plainAgain.json).toBe(plain.json);
   }, 60_000);

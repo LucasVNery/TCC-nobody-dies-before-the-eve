@@ -27,6 +27,17 @@ export function computeWisdom(view: ProfileView): number {
   return Math.min(1, Math.max(0, sum / readings.length));
 }
 
+/** Enemy kinds named in the `encounter.enemy_wisdom` log event. */
+export type EnemyTypeId = 'assaltante' | 'arqueiro';
+
+/**
+ * The logged enemy type of a controller: its `variant` when it is the archer, otherwise the Assaltante
+ * (the controllers that have no variant field, as the Assaltante today, default to it).
+ */
+export function enemyTypeOf(enemy: object): EnemyTypeId {
+  return (enemy as { variant?: unknown }).variant === 'arqueiro' ? 'arqueiro' : 'assaltante';
+}
+
 /** Highest tier whose min <= w; w is clamped to [0,1]. */
 export function wisdomTier(w: number): WisdomTier {
   const c = Math.min(1, Math.max(0, Number.isNaN(w) ? 0 : w));

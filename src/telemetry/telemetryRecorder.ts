@@ -13,8 +13,11 @@ const CONTEXT_EVENTS = [
   'boss.adapt', 'boss.barrage',
 ] as const;
 
-/** Bus events logged as-is, without a combat `ctx` (map items carry their own fields). */
-const PLAIN_EVENTS = ['item.spawn', 'item.pickup', 'item.expire', 'item.use'] as const;
+/**
+ * Bus events logged as-is, without a combat `ctx` (map items carry their own fields; the enemy wisdom event is
+ * encounter metadata, logged right after encounter.start under that encounter's indices).
+ */
+const PLAIN_EVENTS = ['item.spawn', 'item.pickup', 'item.expire', 'item.use', 'encounter.enemy_wisdom'] as const;
 
 /**
  * Every recorder subscription runs before the game's own handlers (Encounter

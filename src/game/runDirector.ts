@@ -9,6 +9,7 @@ import type { BossPlan } from '../boss/types';
 import { BOSS_AFTER_ENCOUNTERS, BOSS_CONFIG, type BossConfig } from '../boss/bossConfig';
 import { advanceMult, dashCooldownMs } from '../boss/responses';
 import { BossBrain } from '../boss/bossBrain';
+import { wisdomTier, enemyTypeOf } from '../enemy/wisdom';
 
 /** Player start position of every run (center of the arena). */
 export const PLAYER_START: Vec2 = {
@@ -93,6 +94,8 @@ export class RunDirector {
   /** The pending boss entry comes from the playtest shortcut; marked in the boss.entry snapshot. */
   private forcedBossEntry = false;
   private started = false;
+  /** W of the current encounter; null without the `wisdom` option and in the boss room. */
+  private _enemyWisdom: number | null = null;
 
   constructor(private readonly opts: RunDirectorOptions) {
     this._runIdx = opts.firstRunIdx ?? 0;
@@ -112,6 +115,11 @@ export class RunDirector {
 
   get inBossRoom(): boolean {
     return this.bossRoom;
+  }
+
+  /** Wisdom W frozen for the current encounter (the HUD's "Inimigo:" line); null when off or in the boss room. */
+  get enemyWisdom(): number | null {
+    return this._enemyWisdom;
   }
 
   /**
@@ -198,6 +206,7 @@ export class RunDirector {
     this.bus.emit('run.start', { run_idx: this._runIdx, seed });
     this.bus.emit('room.enter', { room_idx: 0 });
     this.bus.emit('encounter.start', { enc_idx: 0 });
+    this.emitWisdom();
   }
 
   private endEncounter(): void {
@@ -224,12 +233,30 @@ export class RunDirector {
     if (toBoss) this.enterBossRoom();
     else this.applyWisdom();
     this.bus.emit('encounter.start', { enc_idx: this._encIdx });
+    this.emitWisdom();
   }
 
   /** Non-boss encounter start: reads W once and hands it to the enemy (no-op without the `wisdom` option). */
   private applyWisdom(): void {
     if (!this.opts.wisdom) return;
-    this.opts.encounter.assaltante.setWisdom(this.opts.wisdom());
+    const w = this.opts.wisdom();
+    this._enemyWisdom = w;
+    this.opts.encounter.assaltante.setWisdom(w);
+  }
+
+  /**
+   * Logs the W frozen for the encounter that just started (right after its encounter.start, so the envelope carries
+   * its indices). Only for wisdom-tuned encounters: never without the option, never for the boss.
+   */
+  private emitWisdom(): void {
+    const w = this._enemyWisdom;
+    if (w === null) return;
+    this.bus.emit('encounter.enemy_wisdom', {
+      w,
+      tier: wisdomTier(w).id,
+      enemy_type: enemyTypeOf(this.opts.encounter.assaltante),
+      enc_idx: this._encIdx,
+    });
   }
 
   /**
@@ -249,6 +276,7 @@ export class RunDirector {
       advance_mult: Math.max(advanceMult(levels.far, cfg), advanceMult(dodgeLevel, cfg)),
     };
     this.bossRoom = true;
+    this._enemyWisdom = null; // the boss is not wisdom-tuned
     this.bus.emit('profile.snapshot', {
       partial: false,
       snapshot: {

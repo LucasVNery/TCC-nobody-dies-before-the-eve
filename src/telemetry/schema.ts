@@ -4,6 +4,8 @@
 import { DODGE, PERFECT_DODGE_MS, PARRY_WINDOW_MS, INPUT_BUFFER_MS } from '../combat/actionDefs';
 import { LUNGE, LONG_LUNGE } from '../combat/movementDefs';
 import { ELITE_TELEGRAPH_MS } from '../combat/eliteDefs';
+import { WISDOM_TIERS } from '../enemy/wisdom';
+import { PRESSURE_CONFIG } from '../enemy/pressure';
 
 export const SCHEMA_VERSION = 2 as const;
 
@@ -11,10 +13,26 @@ export const SCHEMA_VERSION = 2 as const;
  * Bump whenever gameplay/balance changes make older logs non-comparable
  * (hp, damage, timings, hitbox geometry). Written into every session.start.
  */
-export const GAME_VERSION = '0.0.7';
+export const GAME_VERSION = '0.0.8';
 
-/** Window/timing configuration revision, written into every session.start next to windows_ms. */
-export const CONFIG_VERSION = '0.0.7-c1';
+/**
+ * Configuration revision, written into every session.start next to windows_ms and enemy_config
+ * (0.0.8-c1: enemy wisdom — WISDOM_TIERS and PRESSURE_CONFIG).
+ */
+export const CONFIG_VERSION = '0.0.8-c1';
+
+/** Enemy wisdom configuration in force (tier thresholds and the pressure curve), logged in session.start. */
+export interface EnemyConfig {
+  wisdom_tiers: { id: string; min: number }[];
+  pressure: Record<string, number>;
+}
+
+export function enemyConfig(): EnemyConfig {
+  return {
+    wisdom_tiers: WISDOM_TIERS.map((t) => ({ id: t.id, min: t.min })),
+    pressure: { ...PRESSURE_CONFIG },
+  };
+}
 
 /** The timing windows (ms) in force, logged so analyses can tell configurations apart. */
 export interface WindowsMs {
@@ -53,6 +71,7 @@ export function sessionStartPayload(wallClockIso: string, persistent: boolean): 
     config_version: CONFIG_VERSION,
     schema_v: SCHEMA_VERSION,
     windows_ms: windowsMs(),
+    enemy_config: enemyConfig(),
     persistent,
   };
 }

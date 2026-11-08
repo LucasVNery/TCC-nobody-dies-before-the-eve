@@ -242,6 +242,7 @@ export class ArenaScene extends Phaser.Scene {
       powerActive: encounter.items.powerActive,
       run: director.runIdx + 1, room: director.roomIdx + 1, enc: director.encIdx + 1, encTotal: director.roomEncounterTotal,
       bossRoom: director.inBossRoom,
+      enemyWisdom: director.enemyWisdom,
     });
     this.feedback.update(encounter);
     this.debugDraw.draw(encounter);
