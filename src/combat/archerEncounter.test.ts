@@ -10,6 +10,7 @@ import type { Vec2 } from './types';
 import { metricsFromLog } from '../debug/analysis/metricsAggregator';
 import { mk } from '../debug/analysis/testing/events';
 import { isWellFormed } from '../debug/analysis/eventGuards';
+import { archerCooldownMs } from './archerBehavior';
 
 const SEED = 4242;
 const STEP_MS = 16;
@@ -186,6 +187,73 @@ describe('archer shot: hit resolution', () => {
     encounter.step(STEP_MS);
     expect(encounter.enemyProjectiles.active).toHaveLength(0);
     expect(ofType(after(log, mark), 'player.hurt')).toHaveLength(0);
+  });
+});
+
+describe('archer shot: sidestep dodge credit', () => {
+  /** Steps until the shot is within `gap` px of the player's centre, then dashes along `dashDir(shotDir)`. */
+  function dashWhenClose(encounter: Encounter, gap: number, dashDir: (d: Vec2) => Vec2): void {
+    for (let t = 0; t < 2000; t += STEP_MS) {
+      const p = encounter.enemyProjectiles.active[0];
+      if (!p) throw new Error('the shot is gone before the dash');
+      const c = { x: encounter.player.position.x + BOX / 2, y: encounter.player.position.y + BOX / 2 };
+      if (Math.hypot(p.pos.x - c.x, p.pos.y - c.y) < gap) {
+        const d = dashDir(p.dir);
+        encounter.setPlayerMoveInput(d.x, d.y);
+        encounter.player.tryDodge();
+        return;
+      }
+      encounter.step(STEP_MS);
+    }
+    throw new Error('the shot never came close');
+  }
+
+  it('a sideways dash that makes the shot miss is exactly one dodge: no retreat, no hurt', () => {
+    const { encounter, log } = makeArcherEncounter();
+    runUntilShot(encounter, log);
+    const mark = log.length;
+    placeOnLine(encounter, 160);
+    dashWhenClose(encounter, 60, (d) => ({ x: -d.y, y: d.x }));
+    runFor(encounter, 2500);
+    const evs = after(log, mark);
+    expect(ofType(evs, 'player.hurt')).toHaveLength(0);
+    expect(ofType(evs, 'player.defense').map((e) => e.payload.label)).toEqual(['dodge']);
+    expect(ofType(evs, 'eprojectile.expire')).toHaveLength(1); // the shot flew on and missed
+  });
+
+  it('once credited the shot is spent: a dash along its path that ends before impact never gets hurt', () => {
+    const { encounter, log } = makeArcherEncounter();
+    runUntilShot(encounter, log);
+    const mark = log.length;
+    placeOnLine(encounter, 100);
+    dashWhenClose(encounter, 50, (d) => d); // away from the archer, the shot catches up after the i-frames
+    runFor(encounter, 2500);
+    const evs = after(log, mark);
+    expect(ofType(evs, 'player.defense').map((e) => e.payload.label)).toEqual(['dodge']);
+    expect(ofType(evs, 'player.hurt')).toHaveLength(0);
+    expect(encounter.player.hp).toBe(PLAYER_MAX_HP);
+  });
+
+  it('walking out of the line (never invulnerable) still records the retreat after the shot expires', () => {
+    const { encounter, log } = makeArcherEncounter();
+    runUntilShot(encounter, log);
+    const mark = log.length;
+    placeOnLine(encounter, 160);
+    const d = encounter.enemyProjectiles.active[0].dir;
+    encounter.setPlayerMoveInput(-d.y, d.x);
+    runFor(encounter, 2500);
+    const evs = after(log, mark);
+    expect(ofType(evs, 'player.hurt')).toHaveLength(0);
+    expect(ofType(evs, 'player.defense').map((e) => e.payload.label)).toEqual(['retreat']);
+    const expireIdx = evs.findIndex((e) => e.type === 'eprojectile.expire');
+    const retreatIdx = evs.findIndex((e) => e.type === 'player.defense');
+    expect(retreatIdx).toBeGreaterThan(expireIdx);
+  });
+});
+
+describe('archer shot overlap guard', () => {
+  it('even at W = 1 the cooldown outlasts a full-range flight, so two shots are never in the air together', () => {
+    expect(archerCooldownMs(1)).toBeGreaterThan((ARCHER.shotRange / ARCHER.shotSpeed) * 1000);
   });
 });
 

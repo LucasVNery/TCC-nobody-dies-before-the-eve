@@ -20,7 +20,7 @@ import { ProjectileSystem } from './projectile';
 import { ItemSystem, ITEM } from '../game/items';
 import type { BossBrain } from '../boss/bossBrain';
 import { KitingDetector } from '../enemy/pressure';
-import type { EnemyVariant } from './archerDefs';
+import { ARCHER_SIDESTEP_BAND_PX, type EnemyVariant } from './archerDefs';
 
 export class Encounter<P extends ProfileSink = ProfileAccumulator> {
   readonly bus: EventBus<GameEvents>;
@@ -362,7 +362,7 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
   /**
    * Archer shots: swept against the player's hurtbox. Each hit resolves its own window once, like a melee strike:
    * an invulnerable player gets the dodge credit, a raised guard blocks (stamina, no HP), otherwise stagger + the
-   * shot's damage. No parry. A shot that reaches its range logs eprojectile.expire (and records the retreat its
+   * shot's damage. No parry. A dash that makes the shot pass by is a dodge too (sidestep, below). A shot that reaches its range logs eprojectile.expire (and records the retreat its
    * window was waiting for). Nothing in flight survives the archer's death or the enemy no longer being the archer.
    */
   private stepEnemyShots(stepMs: number): void {
@@ -388,18 +388,7 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
       if (oppId === undefined || oppId !== this.currentDodgeOppId || this.defenseRecordedThisAttack) continue;
       if (this.deferredRetreatOppId === oppId) this.deferredRetreatOppId = null;
       if (this.player.isInvulnerable) {
-        // Same credit as the melee dodge (perfect within PERFECT_DODGE_MS of the dash, refunded).
-        const age = this.player.dashAgeMs;
-        const perfect = age !== null && age <= PERFECT_DODGE_MS;
-        this.assaltante.onPlayerDodgeSuccess();
-        this.defenseRecordedThisAttack = true;
-        this.profile.recordDefense('dodge');
-        if (perfect) {
-          this.bus.emit('player.defense', { label: 'dodge', perfect: true, refund: STAMINA_COST.dodge });
-          this.player.refundDodge();
-        } else {
-          this.bus.emit('player.defense', { label: 'dodge' });
-        }
+        this.creditShotDodge();
       } else if (this.player.isBlocking) {
         this.player.absorbBlockHit();
         this.recordDefenseOnce('block');
@@ -411,6 +400,40 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
         this.bus.emit('player.hurt', { dmg, hp_after: this.player.hp });
         this.defenseRecordedThisAttack = true; // no dim-4 label, but the window is "resolved"
       }
+    }
+
+    // Sidestep: the projectile analogue of the melee "invulnerable on the first landing tick". A shot still in
+    // flight within ARCHER_SIDESTEP_BAND_PX (+ its radius) of the player's hurtbox while the player is invulnerable
+    // credits the dodge, once; the shot is then spent (its window link is dropped, so it flies on harmlessly and
+    // can neither hurt nor record a second defense, even if the dash ends before it would have landed).
+    if (!this.player.isInvulnerable || this.defenseRecordedThisAttack) return;
+    const box = this.player.hurtbox();
+    for (const p of this.enemyProjectiles.active) {
+      const oppId = this.shotOppByProjectile.get(p.id);
+      if (oppId === undefined || oppId !== this.currentDodgeOppId) continue;
+      const gx = Math.max(box.x - p.pos.x, 0, p.pos.x - (box.x + box.width));
+      const gy = Math.max(box.y - p.pos.y, 0, p.pos.y - (box.y + box.height));
+      if (Math.hypot(gx, gy) > p.radius + ARCHER_SIDESTEP_BAND_PX) continue;
+      this.shotOppByProjectile.delete(p.id);
+      if (this.deferredRetreatOppId === oppId) this.deferredRetreatOppId = null;
+      this.creditShotDodge();
+      return;
+    }
+  }
+
+  /** Dodge credit for a shot: same path as the melee dodge (perfect within PERFECT_DODGE_MS of the dash, refunded). */
+  private creditShotDodge(): void {
+    const age = this.player.dashAgeMs;
+    const perfect = age !== null && age <= PERFECT_DODGE_MS;
+    this.assaltante.onPlayerDodgeSuccess();
+    this.defenseRecordedThisAttack = true;
+    this.profile.recordDefense('dodge');
+    if (perfect) {
+      // Logged before the refund so the context stamina is the pre-refund value.
+      this.bus.emit('player.defense', { label: 'dodge', perfect: true, refund: STAMINA_COST.dodge });
+      this.player.refundDodge();
+    } else {
+      this.bus.emit('player.defense', { label: 'dodge' });
     }
   }
 

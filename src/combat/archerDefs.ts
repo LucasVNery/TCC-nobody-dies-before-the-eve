@@ -37,3 +37,9 @@ export const ARCHER_RECOVERY_MS = 300;
 
 /** Below this fraction of the intended step the archer made no progress (cornered against the arena edge). */
 export const ARCHER_PROGRESS_EPSILON = 0.1;
+
+/**
+ * Sidestep band (px, beyond the shot radius): an archer shot passing within this gap of the player's hurtbox while
+ * the player is invulnerable (dashing) credits a dodge, like a melee strike landing during i-frames.
+ */
+export const ARCHER_SIDESTEP_BAND_PX = 40;
