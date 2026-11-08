@@ -39,7 +39,8 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
   readonly kiting = new KitingDetector();
   /**
    * Opt-in enemy tuning (set by the telemetry stack's `enemies` option): when on, the kiting level is fed to the
-   * Assaltante every step outside the boss room. Off by default, which keeps the 0.0.7 behavior.
+   * encounter's enemy every step outside the boss room (the Assaltante uses it; during archer encounters it is fed
+   * too but ignored, since the archer's controller does not read tuning). Off by default, which keeps the 0.0.7 behavior.
    */
   enemyTuningEnabled = false;
   // Player position at the end of the previous step, for the measured speed.
@@ -361,7 +362,7 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
 
   /**
    * Archer shots: swept against the player's hurtbox. Each hit resolves its own window once, like a melee strike:
-   * an invulnerable player gets the dodge credit, a raised guard blocks (stamina, no HP), otherwise stagger + the
+   * an invulnerable player gets the dodge credit, a raised guard blocks the shot fully (costs stamina, no HP lost, like a melee block), otherwise stagger + the
    * shot's damage. No parry. A dash that makes the shot pass by is a dodge too (sidestep, below). A shot that reaches its range logs eprojectile.expire (and records the retreat its
    * window was waiting for). Nothing in flight survives the archer's death or the enemy no longer being the archer.
    */

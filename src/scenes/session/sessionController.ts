@@ -8,6 +8,9 @@ import { SCHEMA_VERSION, GAME_VERSION, sessionStartPayload, type LoggedEvent } f
 import type { BossConfig } from '../../boss/bossConfig';
 import type { Platform } from './platform';
 
+/** Archer encounter probability in the live game; passed to the stack and logged in session.start. */
+const ARCHER_SPAWN_CHANCE = 0.35;
+
 export interface SessionStatus {
   gameVersion: string;
   schemaV: number;
@@ -145,14 +148,14 @@ export class SessionController {
       boss: { config: this.opts.bossConfig },
       // The game plays the wisdom-tuned enemy and mixes in the Archer (0.0.8); the agents/V0 build their own stacks
       // without either.
-      enemies: { wisdom: { source: 'profile' }, archer: { chance: 0.35 } },
+      enemies: { wisdom: { source: 'profile' }, archer: { chance: ARCHER_SPAWN_CHANCE } },
     });
     opts.onStackReady?.(this._stack, boot.history);
 
     // session.start, then the run the previous session left open (tab closed)
     // is closed under its own indices, then the first run of this session.
     this._stack.startSession(
-      sessionStartPayload(platform.nowIso(), this.persistent),
+      sessionStartPayload(platform.nowIso(), this.persistent, ARCHER_SPAWN_CHANCE),
       boot.abandonedRun,
     );
 

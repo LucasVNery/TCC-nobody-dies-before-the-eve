@@ -7,6 +7,7 @@ import { rebuildProfileWithStats } from '../telemetry/replay';
 import { runBot } from '../telemetry/testing/scriptedBot';
 import { computeWisdom, wisdomTier, enemyTypeOf, WISDOM_TIERS } from './wisdom';
 import { PRESSURE_CONFIG } from './pressure';
+import { ARCHER, ARCHER_RECOVERY_MS, ARCHER_PROGRESS_EPSILON, ARCHER_SIDESTEP_BAND_PX } from '../combat/archerDefs';
 import { enemyWisdomLine } from '../scenes/hud/gameplayHud';
 import { EventBus } from '../core/eventBus';
 import type { GameEvents } from '../core/events';
@@ -167,6 +168,30 @@ describe('version 0.0.8', () => {
     expect(p.enemy_config).toEqual({
       wisdom_tiers: WISDOM_TIERS.map((t) => ({ id: t.id, min: t.min })),
       pressure: { ...PRESSURE_CONFIG },
+      archer: {
+        ...ARCHER,
+        recovery_ms: ARCHER_RECOVERY_MS,
+        progress_epsilon: ARCHER_PROGRESS_EPSILON,
+        sidestep_band_px: ARCHER_SIDESTEP_BAND_PX,
+      },
     });
+  });
+
+  it('session.start adds the archer spawn chance only when configured', () => {
+    const p = sessionStartPayload('2026-11-08T00:00:00.000Z', true, 0.35);
+    expect((p.enemy_config as { archer: { chance?: number } }).archer.chance).toBe(0.35);
+    const q = sessionStartPayload('2026-11-08T00:00:00.000Z', true);
+    expect('chance' in (q.enemy_config as { archer: object }).archer).toBe(false);
+  });
+
+  it('clamps a fixed wisdom to [0,1] and NaN to 0', () => {
+    const w = (fixed: number) => {
+      const stack = build({ wisdom: { fixed } });
+      stack.startSession(INFO, null);
+      return wisdomEvents(stack.recorder.drain())[0].w;
+    };
+    expect(w(2)).toBe(1);
+    expect(w(-3)).toBe(0);
+    expect(w(NaN)).toBe(0);
   });
 });

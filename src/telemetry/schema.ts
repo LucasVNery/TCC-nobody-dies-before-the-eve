@@ -6,6 +6,7 @@ import { LUNGE, LONG_LUNGE } from '../combat/movementDefs';
 import { ELITE_TELEGRAPH_MS } from '../combat/eliteDefs';
 import { WISDOM_TIERS } from '../enemy/wisdom';
 import { PRESSURE_CONFIG } from '../enemy/pressure';
+import { ARCHER, ARCHER_RECOVERY_MS, ARCHER_PROGRESS_EPSILON, ARCHER_SIDESTEP_BAND_PX } from '../combat/archerDefs';
 
 export const SCHEMA_VERSION = 2 as const;
 
@@ -25,12 +26,21 @@ export const CONFIG_VERSION = '0.0.8-c1';
 export interface EnemyConfig {
   wisdom_tiers: { id: string; min: number }[];
   pressure: Record<string, number>;
+  /** Archer constants in force; `chance` (spawn probability per encounter) only when the stack configures it. */
+  archer: Record<string, number>;
 }
 
-export function enemyConfig(): EnemyConfig {
+export function enemyConfig(archerChance?: number): EnemyConfig {
   return {
     wisdom_tiers: WISDOM_TIERS.map((t) => ({ id: t.id, min: t.min })),
     pressure: { ...PRESSURE_CONFIG },
+    archer: {
+      ...ARCHER,
+      recovery_ms: ARCHER_RECOVERY_MS,
+      progress_epsilon: ARCHER_PROGRESS_EPSILON,
+      sidestep_band_px: ARCHER_SIDESTEP_BAND_PX,
+      ...(archerChance !== undefined ? { chance: archerChance } : {}),
+    },
   };
 }
 
@@ -64,14 +74,18 @@ export function windowsMs(): WindowsMs {
 }
 
 /** The session.start payload; shared by the live session controller and the V0 agent runner. */
-export function sessionStartPayload(wallClockIso: string, persistent: boolean): Record<string, unknown> {
+export function sessionStartPayload(
+  wallClockIso: string,
+  persistent: boolean,
+  archerChance?: number,
+): Record<string, unknown> {
   return {
     wall_clock_iso: wallClockIso,
     game_version: GAME_VERSION,
     config_version: CONFIG_VERSION,
     schema_v: SCHEMA_VERSION,
     windows_ms: windowsMs(),
-    enemy_config: enemyConfig(),
+    enemy_config: enemyConfig(archerChance),
     persistent,
   };
 }

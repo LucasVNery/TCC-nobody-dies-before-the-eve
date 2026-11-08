@@ -85,7 +85,8 @@ export function createTelemetryStack(opts: TelemetryStackOptions): TelemetryStac
   if (wisdomOpt) {
     encounter.enemyTuningEnabled = true;
     if ('fixed' in wisdomOpt) {
-      const fixed = wisdomOpt.fixed;
+      // Sanitized once so the logged and the used W agree (NaN -> 0).
+      const fixed = Number.isNaN(wisdomOpt.fixed) ? 0 : Math.min(1, Math.max(0, wisdomOpt.fixed));
       wisdom = () => fixed;
     } else {
       wisdom = () => computeWisdom(opts.accumulator);
