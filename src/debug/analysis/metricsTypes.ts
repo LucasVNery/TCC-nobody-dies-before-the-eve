@@ -101,7 +101,10 @@ export interface WindowMetrics {
   coverage: number | null;
   stamina: StaminaMetrics;
   items: ItemMetrics;
-  /** enemy.attack_start: one count per strike (both strikes of a combo); kind-less (pre-0.0.5) counts as swing. */
+  /**
+   * enemy.attack_start: one count per strike (both strikes of a combo); kind-less (pre-0.0.5) counts as swing.
+   * The archer's 'shot' is counted in `count` and `byKind.counts` but kept out of `byKind.entropy` (4 melee kinds).
+   */
   enemyAttacks: { count: number; byKind: Distribution };
 }
 

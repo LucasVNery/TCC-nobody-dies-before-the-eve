@@ -115,6 +115,8 @@ export type GameEvents = {
   'enemy.hurt': EnemyHurtPayload;
   'projectile.hit': { id: number; dmg: number };
   'projectile.expire': { id: number };
+  /** An archer shot that reached its range without hitting the player (ids are per enemy ProjectileSystem). */
+  'eprojectile.expire': { id: number };
   'item.spawn': { item_id: string; kind: ItemKind; x: number; y: number };
   'item.pickup': { item_id: string; kind: ItemKind; wait_ms: number };
   'item.expire': { item_id: string; kind: ItemKind; reason: 'timeout' | 'run_end' };

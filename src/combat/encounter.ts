@@ -20,6 +20,7 @@ import { ProjectileSystem } from './projectile';
 import { ItemSystem, ITEM } from '../game/items';
 import type { BossBrain } from '../boss/bossBrain';
 import { KitingDetector } from '../enemy/pressure';
+import type { EnemyVariant } from './archerDefs';
 
 export class Encounter<P extends ProfileSink = ProfileAccumulator> {
   readonly bus: EventBus<GameEvents>;
@@ -27,6 +28,8 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
   readonly player: PlayerController;
   readonly assaltante: AssaltanteController;
   readonly projectiles = new ProjectileSystem();
+  /** The archer's shots in flight (swept against the player's hurtbox). */
+  readonly enemyProjectiles = new ProjectileSystem();
   /** Simulation freeze on impacts; consumed by TelemetryStack.step. */
   readonly hitStop = new HitStop();
   readonly items: ItemSystem;
@@ -63,6 +66,11 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
   // player.action (for charged actions that event fires on release, before
   // the active phase starts).
   private hitAppliedThisAction = false;
+  // Archer shots in flight -> the dodge opp opened with each. A hit or an expiry only resolves its own window.
+  private readonly shotOppByProjectile = new Map<number, string>();
+  // The shot's window expired with its projectile still in flight (the 350-800 ms window is often shorter than
+  // the flight): the retreat waits for the projectile, so a late hit resolves the window instead (one resolution).
+  private deferredRetreatOppId: string | null = null;
 
   constructor(playerHurtbox: AABB, assaltanteHurtbox: AABB, profile?: P) {
     this.bus = new EventBus<GameEvents>();
@@ -78,6 +86,8 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
       if (this.assaltante.isCommitted) {
         this.assaltante.onPlayerWrongAction(e.actionId);
       }
+      // Patience is "attacks started with no melee threat imminent": meaningless against the archer.
+      if (this.isArcher) return;
 
       const exposureMs = lockedMs(resolveAction(e.actionId));
       const isPatient = isPatientAttack(exposureMs, [this.assaltante], this.player.hurtbox());
@@ -109,7 +119,7 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
     });
 
     this.bus.on('opp.close', (e) => {
-      if (e.type === 'punish' && e.outcome !== 'invalid') {
+      if (e.type === 'punish' && e.outcome !== 'invalid' && !this.isArcher) {
         this.profile.recordOutcome('punish', e.outcome);
       }
       if (
@@ -118,23 +128,59 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
         e.opp_id === this.currentDodgeOppId &&
         !this.defenseRecordedThisAttack
       ) {
-        this.defenseRecordedThisAttack = true;
-        this.profile.recordDefense('retreat');
-        this.bus.emit('player.defense', { label: 'retreat' });
+        if (this.shotInFlightFor(e.opp_id)) this.deferredRetreatOppId = e.opp_id;
+        else this.recordRetreat();
       }
+      // A shot window closed as invalid (respawn, archer/boss configure): its projectile must not hit later.
+      if (e.type === 'dodge' && e.outcome === 'invalid' && this.shotInFlightFor(e.opp_id)) this.clearEnemyShots();
     });
+  }
+
+  private get isArcher(): boolean {
+    return this.assaltante.variant === 'arqueiro';
+  }
+
+  private shotInFlightFor(oppId: string): boolean {
+    for (const id of this.shotOppByProjectile.values()) if (id === oppId) return true;
+    return false;
+  }
+
+  private recordRetreat(): void {
+    this.defenseRecordedThisAttack = true;
+    this.profile.recordDefense('retreat');
+    this.bus.emit('player.defense', { label: 'retreat' });
+  }
+
+  /** Drops every archer shot in flight (and a retreat waiting on one): nothing of a closed encounter hits later. */
+  private clearEnemyShots(): void {
+    this.enemyProjectiles.clear();
+    this.shotOppByProjectile.clear();
+    this.deferredRetreatOppId = null;
   }
 
   setPlayerMoveInput(dx: number, dy: number): void {
     this.player.setMoveInput(dx, dy);
   }
 
-  /** Fresh Assaltante at `position`; see AssaltanteController.respawn for `reason`. */
-  respawnEnemy(position: Vec2, reason: InvalidReason): void {
+  /**
+   * Fresh enemy at `position`; see AssaltanteController.respawn for `reason`. Without `variant` the controller
+   * keeps the variant it plays (the old behaviour); 'arqueiro' makes it the archer with `wisdom` (default: the W it
+   * already has), 'assaltante' brings back the melee enemy (with `wisdom` set when given).
+   */
+  respawnEnemy(position: Vec2, reason: InvalidReason, variant?: EnemyVariant, wisdom?: number): void {
     // No hitStop.reset(): the killing blow's freeze must survive the respawn that follows it.
     this.assaltante.respawn(position, reason);
+    // The variant switches after the respawn above, so the old windows close with `reason` (the switch's own
+    // respawn finds none open and keeps the position).
+    if (variant === 'arqueiro') {
+      this.assaltante.configureArcher({ wisdom: wisdom ?? this.assaltante.wisdom });
+    } else if (variant === 'assaltante') {
+      this.assaltante.clearArcher();
+      if (wisdom !== undefined) this.assaltante.setWisdom(wisdom);
+    }
     this.kiting.reset();
     this.projectiles.clear();
+    this.clearEnemyShots();
     this.defenseRecordedThisAttack = false;
     this.firstLandingProcessed = false;
   }
@@ -175,6 +221,19 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
     this.player.step(stepMs);
     const launch = this.player.takeLaunch();
     if (launch) this.projectiles.spawn(launch);
+    // The shot's dodge window was opened in the enemy step just above, so it is the current one.
+    const shot = this.assaltante.takeShot();
+    if (shot && this.currentDodgeOppId !== null) {
+      const id = this.enemyProjectiles.spawn({
+        origin: shot.origin,
+        dir: shot.dir,
+        actionId: 'arqueiro.shot',
+        speed: shot.speed,
+        damage: shot.damage,
+        range: shot.range,
+      });
+      this.shotOppByProjectile.set(id, this.currentDodgeOppId);
+    }
 
     // Parry, block, the unmitigated hit and the dodge credit are all gated by
     // defenseRecordedThisAttack: the hitbox keeps overlapping every tick for
@@ -261,6 +320,8 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
       if (this.assaltante.isDead) this.projectiles.clear();
     }
 
+    this.stepEnemyShots(stepMs);
+
     this.items.step(stepMs, this.player.hurtbox(), this.assaltante.distanceAnchor);
 
     // Must run last: if a hit/dodge was resolved above this tick, the opportunity
@@ -276,7 +337,10 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
     const stepSeconds = stepMs / 1000;
     // The boss's bigger body counts as near from the same gap to its edge (0 bonus for the ordinary enemy).
     const reachBonus = this.assaltante.bodyReachBonus;
-    this.profile.record('distance', distance <= ATTACK_REACH + reachBonus ? stepSeconds : 0, stepSeconds);
+    // "Time within melee reach" says nothing against the archer: its encounters stay out of dim distance.
+    if (!this.isArcher) {
+      this.profile.record('distance', distance <= ATTACK_REACH + reachBonus ? stepSeconds : 0, stepSeconds);
+    }
 
     const pos = this.player.position;
     const prev = this.prevPlayerPos;
@@ -292,6 +356,61 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
     if (this.enemyTuningEnabled && this.boss === null) {
       this.kiting.step(stepMs, distance);
       this.assaltante.setKitingLevel(this.kiting.level);
+    }
+  }
+
+  /**
+   * Archer shots: swept against the player's hurtbox. Each hit resolves its own window once, like a melee strike:
+   * an invulnerable player gets the dodge credit, a raised guard blocks (stamina, no HP), otherwise stagger + the
+   * shot's damage. No parry. A shot that reaches its range logs eprojectile.expire (and records the retreat its
+   * window was waiting for). Nothing in flight survives the archer's death or the enemy no longer being the archer.
+   */
+  private stepEnemyShots(stepMs: number): void {
+    if (this.enemyProjectiles.active.length === 0) return;
+    if (!this.isArcher || this.assaltante.isDead) {
+      this.clearEnemyShots();
+      return;
+    }
+    const { hits, expired, hitDamage } = this.enemyProjectiles.step(stepMs, this.player.hurtbox());
+    for (const id of expired) {
+      const oppId = this.shotOppByProjectile.get(id);
+      this.shotOppByProjectile.delete(id);
+      this.bus.emit('eprojectile.expire', { id });
+      if (oppId !== undefined && oppId === this.deferredRetreatOppId) {
+        this.deferredRetreatOppId = null;
+        if (oppId === this.currentDodgeOppId && !this.defenseRecordedThisAttack) this.recordRetreat();
+      }
+    }
+    for (const id of hits) {
+      const oppId = this.shotOppByProjectile.get(id);
+      this.shotOppByProjectile.delete(id);
+      // Only the current window can be resolved, once (a stale shot is dropped without effect).
+      if (oppId === undefined || oppId !== this.currentDodgeOppId || this.defenseRecordedThisAttack) continue;
+      if (this.deferredRetreatOppId === oppId) this.deferredRetreatOppId = null;
+      if (this.player.isInvulnerable) {
+        // Same credit as the melee dodge (perfect within PERFECT_DODGE_MS of the dash, refunded).
+        const age = this.player.dashAgeMs;
+        const perfect = age !== null && age <= PERFECT_DODGE_MS;
+        this.assaltante.onPlayerDodgeSuccess();
+        this.defenseRecordedThisAttack = true;
+        this.profile.recordDefense('dodge');
+        if (perfect) {
+          this.bus.emit('player.defense', { label: 'dodge', perfect: true, refund: STAMINA_COST.dodge });
+          this.player.refundDodge();
+        } else {
+          this.bus.emit('player.defense', { label: 'dodge' });
+        }
+      } else if (this.player.isBlocking) {
+        this.player.absorbBlockHit();
+        this.recordDefenseOnce('block');
+      } else {
+        this.player.enterStagger();
+        this.bus.emit('player.hit_unmitigated', {});
+        const dmg = hitDamage.get(id) ?? this.assaltante.currentStrikeDamage;
+        this.player.takeDamage(dmg);
+        this.bus.emit('player.hurt', { dmg, hp_after: this.player.hp });
+        this.defenseRecordedThisAttack = true; // no dim-4 label, but the window is "resolved"
+      }
     }
   }
 

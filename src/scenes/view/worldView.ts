@@ -16,6 +16,7 @@ import { PositionHistory } from '../../visual/stepInterpolation';
 import { FloorView } from './floorView';
 import { rangeEllipseSize } from './debugDraw';
 import { BOSS_BASE_TINT, enemyTint } from '../../visual/enemyTint';
+import { ARCHER } from '../../combat/archerDefs';
 
 const WALK_FRAME_COUNT = 6;
 /**
@@ -26,6 +27,10 @@ export const AURA_DEPTH = -50000;
 
 /** Placeholder item colors by kind. */
 const ITEM_COLORS: Record<ItemKind, number> = { heal: 0x4caf50, power: 0x9c27b0, bomb: 0xf44336 };
+/** Archer shots (placeholder): red-orange, apart from the player's yellow arrows. */
+const ENEMY_SHOT_COLOR = 0xff5722;
+/** Archer aim line during the telegraph: as long as the shot's range, more opaque as the shot nears. */
+const AIM_LINE_COLOR = 0xff1744;
 
 /** Procedural floor (rebuilt on room.enter) and the two character sprites, with i-frame / attack tints. */
 export class WorldView {
@@ -136,7 +141,8 @@ export class WorldView {
     this.assaltanteSprite.setBodyScale(bodyScale);
     const tint = enemyTint({
       lunge: encounter.assaltante.lungePhase,
-      attacking: encounter.assaltante.state === 'attacking',
+      // The archer's 'attacking' is its aim telegraph (drawn as the aim line below), not a melee swing.
+      attacking: encounter.assaltante.state === 'attacking' && encounter.assaltante.variant !== 'arqueiro',
       boss: isBoss,
     });
     if (now < this.enemyFlashUntil) this.assaltanteSprite.setTintFill(0xffffff);
@@ -150,6 +156,21 @@ export class WorldView {
     for (const p of encounter.projectiles.active) {
       const at = toScreen(p.pos, GROUND_PROJECTION);
       g.fillCircle(at.x, at.y, 4);
+    }
+    g.fillStyle(ENEMY_SHOT_COLOR, 1);
+    for (const p of encounter.enemyProjectiles.active) {
+      const at = toScreen(p.pos, GROUND_PROJECTION);
+      g.fillCircle(at.x, at.y, 5);
+    }
+    const aim = encounter.assaltante.shotTelegraph;
+    if (aim) {
+      const from = toScreen(aim.origin, GROUND_PROJECTION);
+      const to = toScreen(
+        { x: aim.origin.x + aim.direction.x * ARCHER.shotRange, y: aim.origin.y + aim.direction.y * ARCHER.shotRange },
+        GROUND_PROJECTION,
+      );
+      g.lineStyle(2, AIM_LINE_COLOR, 0.3 + 0.6 * aim.progress);
+      g.lineBetween(from.x, from.y, to.x, to.y);
     }
 
     // Placeholder items: one colored circle per item on the ground (logic positions, box center).

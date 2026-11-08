@@ -25,6 +25,8 @@ const N_ACTION_TYPES = 5;
 const N_WEAPONS = 3;
 const N_DEFENSE_LABELS = 4;
 const N_ATTACK_KINDS = 4;
+/** The archer's attack kind: counted in byKind but kept out of its entropy (which stays over the 4 melee kinds). */
+const SHOT_KIND = 'shot';
 
 /** H / ln(n) over raw counts; null with fewer than 2 labels used (same rule as the profile). */
 function normalizedEntropy(counts: Record<string, number>, n: number): number | null {
@@ -48,6 +50,14 @@ const distribution = (counts: Record<string, number>, n: number): Distribution =
   counts: { ...counts },
   entropy: normalizedEntropy(counts, n),
 });
+
+/** Attack kinds with every count (shot included) and the entropy of the melee kinds only (shot left out). */
+function attackKindDistribution(counts: Record<string, number>): Distribution {
+  if (!(SHOT_KIND in counts)) return distribution(counts, N_ATTACK_KINDS);
+  const melee: Record<string, number> = {};
+  for (const k in counts) if (k !== SHOT_KIND) melee[k] = counts[k];
+  return { counts: { ...counts }, entropy: normalizedEntropy(melee, N_ATTACK_KINDS) };
+}
 
 // NOTE: the `as` payload casts below rely on isWellFormed having run first (see MetricsAggregator.apply).
 export class WindowAccumulator {
@@ -391,7 +401,7 @@ export class WindowAccumulator {
       },
       enemyAttacks: {
         count: this.enemyAttackCount,
-        byKind: distribution(this.enemyAttackKinds, N_ATTACK_KINDS),
+        byKind: attackKindDistribution(this.enemyAttackKinds),
       },
     };
   }

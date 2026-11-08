@@ -62,6 +62,7 @@ export function isWellFormed(ev: LoggedEvent): boolean {
     case 'projectile.hit':
       return fin(e.id) && fin(e.dmg);
     case 'projectile.expire':
+    case 'eprojectile.expire':
       return fin(e.id);
     default:
       return true;
