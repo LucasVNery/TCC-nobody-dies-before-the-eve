@@ -49,6 +49,19 @@ describe('decisionsOf', () => {
     expect(out[0].symbol).toBe('dodge|near|neutral');
   });
 
+  it('cancel by attack is not a decision (the following action is); cancel by move still is', () => {
+    const out = decisionsOf(
+      [
+        ev('player.cancel', { by: 'attack' }, ctx(10, 'idle') as never),
+        ev('player.action', { actionType: 'heavy' }, ctx(10, 'idle') as never),
+      ],
+      'p1', [],
+    );
+    expect(out.map((d) => d.symbol)).toEqual(['heavy|near|neutral']);
+    expect(sym(ev('player.cancel', { by: 'move' }, ctx(10, 'idle') as never))).toBe('cancel|near|neutral');
+    expect(sym(ev('player.cancel', { by: 'dash' }, ctx(10, 'idle') as never))).toBe('cancel|near|neutral');
+  });
+
   it('ignores other players, empty runs and events without ctx', () => {
     const evs = [
       ev('player.action', { actionType: 'light' }, { ...ctx(10, 'idle'), player_id: 'p2' } as never),

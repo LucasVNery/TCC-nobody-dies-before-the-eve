@@ -24,7 +24,7 @@ function player(styleId: StyleId, replicate: number, perRun: Array<[number, numb
 }
 
 const RESULTS: PlayerResult[] = [
-  // run 1 (runIdx 1) has no steps: the curve must show a dash there, never NaN
+  // runIdx 1 is empty: the curve indexes by evidence-run ordinal, so runIdx 2 is column 2 (no shift, no dash)
   player('repetitivo', 0, [
     [0, [1, 0, 1]],
     [2, [1, 1]],
@@ -52,6 +52,19 @@ describe('buildReport', () => {
     expect(md).toContain('0.0.8');
     expect(md.toLowerCase()).toContain('smoke');
     expect(md).toContain('—');
+  });
+
+  it('curve columns are the ordinal of evidence runs: an empty run does not shift or blank a column', () => {
+    const rows = md
+      .split('\n')
+      .filter((l) => l.startsWith('| repetitivo |'))
+      .map((l) => l.split('|').map((c) => c.trim()))
+      .filter((c) => c.length === 6); // style + 3 run columns (curve table only)
+    expect(rows.length).toBe(1);
+    const curve = rows[0]!;
+    expect(curve[2]).not.toBe('—'); // ordinal 1 (runIdx 0)
+    expect(curve[3]).toBe('1.000'); // ordinal 2 (runIdx 2): both hits
+    expect(curve[4]).toBe('—'); // ordinal 3: nobody has it
   });
 
   it('works with no results at all', () => {

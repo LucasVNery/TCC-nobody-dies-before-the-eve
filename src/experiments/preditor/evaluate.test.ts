@@ -173,6 +173,7 @@ describe('evaluateHypotheses', () => {
       expect(r.verdict).toBe('refutada');
       expect(r.detail).toMatch(/vazamento/);
       expect(r.detail).toMatch(/erro de medida/);
+      expect(r.detail).toMatch(/estrutura do jogo no símbolo/);
     });
 
     it('sem-dados without aleatorio players', () => {
@@ -222,6 +223,13 @@ describe('evaluateHypotheses', () => {
       expect(r.verdict).toBe('confirmada');
       expect(r.numbers.confRun1).toBeCloseTo(0.1);
       expect(r.numbers.confLater).toBeCloseTo(0.5);
+    });
+
+    it('float noise (~1e-17) between run-1 and later confidence does not count as lower', () => {
+      const r = get(evaluateHypotheses([p5({ conf1: 0.3, confLater: 0.1 + 0.2, ngramHits: 5, aHits: 5 })]), 'P5');
+      expect(r.numbers.confDiff).toBeLessThan(0);
+      expect(r.numbers.confDiff).toBeGreaterThan(-1e-12);
+      expect(r.verdict).toBe('refutada');
     });
 
     it('refutada when run-1 confidence is not lower', () => {

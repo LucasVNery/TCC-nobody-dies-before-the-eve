@@ -128,17 +128,24 @@ export function buildReport(
   L.push('');
 
   // ---------------------------------------------------------------- run curve
-  let maxRun = meta.runsPerPlayer ?? 0;
-  for (const r of results) for (const st of r.scores.ngram) maxRun = Math.max(maxRun, st.runIdx + 1);
+  // Column k = the k-th distinct run_idx that has steps, per player (empty runs take no ordinal).
+  const ordinalSteps = (rs: readonly PlayerResult[]): Array<{ ord: number; step: StepScore }> => {
+    const out: Array<{ ord: number; step: StepScore }> = [];
+    for (const r of rs) {
+      const order = [...new Set(r.scores.ngram.map((st) => st.runIdx))].sort((x, y) => x - y);
+      for (const st of r.scores.ngram) out.push({ ord: order.indexOf(st.runIdx) + 1, step: st });
+    }
+    return out;
+  };
+  let maxRun = 0;
+  for (const { ord } of ordinalSteps(results)) maxRun = Math.max(maxRun, ord);
+  if (meta.runsPerPlayer !== undefined) maxRun = meta.runsPerPlayer;
   L.push('## Curva top-1 do N-grama × índice de run');
   L.push('');
   L.push(
-    'Run k = run_idx + 1 do log do jogador (as runs vazias ficam de fora e aparecem como —). ' +
-      'Acurácia sobre todos os passos daquela run nos jogadores do estilo.',
+    'Run k = k-ésima run do jogador que tem decisões (ordinal entre as runs de evidência; runs vazias não contam e não deslocam as colunas). ' +
+      'Acurácia sobre todos os passos daquela run nos jogadores do estilo; — onde nenhum jogador tem a k-ésima run.',
   );
-  if (meta.runsPerPlayer !== undefined && maxRun > meta.runsPerPlayer) {
-    L.push(`Colunas além de ${meta.runsPerPlayer}: runs que vieram depois de runs vazias (a numeração continua).`);
-  }
   L.push('');
   if (maxRun === 0) {
     L.push(`${DASH} (sem passos)`);
@@ -147,8 +154,8 @@ export function buildReport(
     L.push(`| Estilo | ${runs.map((k) => `run ${k}`).join(' | ')} |`);
     L.push(`|---|${runs.map(() => '---').join('|')}|`);
     for (const s of styles) {
-      const steps = pooled(byStyle(s), 'ngram');
-      const cells = runs.map((k) => num(meanOrNull(steps.filter((st) => st.runIdx + 1 === k), hit1)));
+      const steps = ordinalSteps(byStyle(s));
+      const cells = runs.map((k) => num(meanOrNull(steps.filter((x) => x.ord === k).map((x) => x.step), hit1)));
       L.push(`| ${s === P3_STYLE ? `**${s}**` : s} | ${cells.join(' | ')} |`);
     }
   }

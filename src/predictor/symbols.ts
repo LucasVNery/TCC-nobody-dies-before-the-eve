@@ -52,7 +52,12 @@ function classOf(e: LoggedEvent): DecisionClass | undefined {
     const l = e.label;
     return (DEFENSIVE_LABELS as readonly unknown[]).includes(l) ? (l as DefensiveLabel) : undefined;
   }
-  if (e.type === 'player.cancel') return 'cancel';
+  if (e.type === 'player.cancel') {
+    // A cancel is a symbol only when no player.action follows it. Cancel-by-attack is always emitted right
+    // before the player.action it cancels into, so counting it would duplicate that action and inject a
+    // deterministic attack->cancel pair. Cancels by 'move' / 'dash' stay as decisions (author decides later).
+    return (e as { by?: unknown }).by === 'attack' ? undefined : 'cancel';
+  }
   // player.dodge is ignored: the dodge is counted by player.defense with label 'dodge'.
   return undefined;
 }

@@ -196,7 +196,7 @@ function p3(results: readonly PlayerResult[]): HypothesisReport {
   return {
     id: 'P3',
     verdict: 'refutada',
-    detail: `${base}; controle negativo FALHOU: suspeitar de vazamento (o preditor vê o futuro) ou erro de medida`,
+    detail: `${base}; controle negativo FALHOU: causa mais provável: estrutura do jogo no símbolo (o símbolo já carrega a regularidade do jogo, não do jogador); descartar também vazamento (o preditor vê o futuro) e erro de medida`,
     numbers,
   };
 }
@@ -253,7 +253,7 @@ function p5(results: readonly PlayerResult[]): HypothesisReport {
     accDiffRun1: ad,
     players: confDiffs.length,
   };
-  const lower = cd < 0;
+  const lower = cd < -EPS;
   const notWorse = ad >= -P5_RUN1_ACC_SLACK - EPS;
   const detail =
     `${confDiffs.length} jog.; confiança run 1 − depois (mediana) = ${fmt(cd)} (${lower ? 'menor' : 'NÃO menor'}); ` +
