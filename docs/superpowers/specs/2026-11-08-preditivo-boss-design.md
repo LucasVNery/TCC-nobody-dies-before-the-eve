@@ -1,0 +1,111 @@
+# Preditor de ação e chefe preditivo — design
+
+Data: 2026-11-08. Estado: **rascunho para o autor ler**; nada implementado. O autor pediu para pular as perguntas, então todas as escolhas abaixo são **decisões minhas**, marcadas como tal, e o que depende do autor está na seção 9. Referências: `docs/pesquisa/referencias-preditivo-boss.md` (números entre colchetes, ex. [2]).
+
+## 1. Intenção e por quê
+
+A tese (D-0, 2026-10-16): o **sistema de perfil e análise do jogador** é o produto; o chefe é o dispositivo de validação. O perfil descreve **como** o jogador joga (6 dimensões, já validadas por simulação na V0.2). Falta a camada que diz **o que ele vai fazer** (sub-projeto 5b, seção 4.5 do documento técnico mestre) e o uso dela pelo chefe. Pergunta de pesquisa operacional: **a próxima ação do jogador é previsível a partir do histórico acumulado, a previsão melhora com mais jogo e um chefe que a usa derrota o hábito do jogador melhor do que um chefe sem ela?**
+
+O autor definiu também que o chefe parte **Incompetente** (decide mal por falta de dado) e sobe até **Sábio**, usando os dados desde a run 1 mesmo sem ter enfrentado o chefe. A régua `W` (`src/enemy/wisdom.ts`) já existe e é a mesma.
+
+## 2. Metas, não metas, anti-metas
+
+**Metas**
+- M1. Um preditor que dá, a cada decisão do jogador, uma **distribuição de probabilidade** sobre a próxima ação, com confiança calibrada.
+- M2. Avaliação **prequencial** [33], offline, sobre logs de agentes sintéticos e de jogo real, com curva acurácia × quantidade de jogo.
+- M3. O chefe consome a distribuição para antecipar, com intensidade controlada por `W` e pela calibração.
+- M4. Validação do chefe por **ablação** (sem previsão, com hábitos atuais, com previsão).
+
+**Não metas**
+- Rede neural no jogo (LSTM [13] só como comparação offline opcional, fora do escopo mínimo).
+- Prever posição contínua ou o instante exato de cada tecla.
+- Dimensão 7 e estudos com humanos (continuam fora; os resultados são de simulação).
+
+**Anti-metas** (seria falha mesmo que "funcione")
+- Chefe injusto: dano inevitável, telegrafia encurtada, barragem sem janela de esquiva.
+- Chefe que "lê o input" do jogador: o modelo usa só o que o log registra de ações **já ocorridas**.
+- Resultado que só vale porque o chefe muda o que o jogador faz sem que se controle isso (seção 6).
+
+## 3. O que já existe (verificado nesta sessão pela memória do projeto, conferir no código antes de implementar)
+
+- Log de eventos com `player.action` (tipo, arma), defesas, cancelamentos e `ctx` (distância, estados, estamina, tempo desde a última ação).
+- Chefe: `HabitEvidence`/`evaluateHabits` (4 hábitos), `planBoss` com portão `facedBoss` e entrada em 3 runs, respostas limitadas (`advanceMult` ≤ 1,4, recarga do dash ≤ 4000 ms, barragem ≤ 50% / 1,5×). Usa só `distance` e `defensive_repertoire`.
+- Régua `W` e degraus; `computeWisdom(view)` lê o relógio traço **depois** dos limites de encontro/sala.
+- Agentes sintéticos de 7 estilos (V0/V0.1/V0.2), imutáveis.
+
+## 4. Preditor (sub-projeto 5b)
+
+**Símbolo e unidade (minha escolha).** Uma **decisão** é cada `player.action` e cada defesa registrada (esquiva, bloqueio, recuo). Símbolo = (classe da ação ou defesa) × (faixa de distância: perto / médio / longe) × (estado do inimigo: neutro / telegrafando / recuperando). O alfabeto fica em dezenas de símbolos, não em centenas. `player.cancel` sem `player.action` seguinte é registrado como símbolo próprio de cancelamento (lacuna já documentada no documento técnico).
+
+**Modelos comparados (todos online, atualizados a cada decisão):**
+1. Linha de base A: ação mais frequente (por jogador).
+2. Linha de base B: repetir a última.
+3. **N-grama de ordem ≤ 3 com *back-off* tipo PPM** [1][2][11]. Probabilidade de símbolo novo pelo método de *escape* [9][10] (sem zero). É o modelo principal.
+4. Variante com **decaimento** das contagens (γ a calibrar), contra a versão **sem decaimento** que acumula entre sessões (D4 revisada).
+5. Opcional: CTW [3][4] ou modelo bayesiano de ordem variável [6] se o PPM ficar abaixo do esperado.
+
+**Memória.** Contagens sem decaimento por jogador, persistidas junto com o perfil, reconstruídas do log. Mudança de `GAME_VERSION` zera o modelo (mesma regra do perfil e da evidência do chefe).
+
+**Atributos de contexto.** Primeira versão: só o símbolo. As dimensões do perfil entram como *prior* (família A dá a taxa base) numa segunda versão, se a primeira não superar as linhas de base.
+
+**Saída.** Distribuição sobre símbolos, `top1`, `top3`, entropia da distribuição e **confiança** = probabilidade de `top1`.
+
+## 5. Avaliação do preditor (pré-registrar antes de rodar, como na V0.2)
+
+Avaliação prequencial [33]: prever o passo *t* só com o passado, sobre logs de 30 runs por jogador replicado (reaproveitando os agentes e a infraestrutura da V0.2 sem editar os arquivos imutáveis; código novo em `src/experiments/preditor/`).
+
+Métricas: acurácia top-1 e top-3, log-loss e Brier [34][35], decomposição de Brier [36], curva de confiabilidade e erro de calibração [37], entropia condicional por estilo.
+
+Hipóteses a pré-registrar (limiares a fixar com o autor antes de ver dados):
+- **P1** o N-grama supera as duas linhas de base em top-1 nos estilos com repertório não uniforme (repetitivo, bloqueador, evasivo, paciente).
+- **P2** a acurácia sobe com o histórico acumulado (curva crescente até estabilizar), sem decaimento ≥ com decaimento em jogador estacionário.
+- **P3 (controle negativo)** no estilo **aleatório** o preditor **não** supera a linha de base A por margem relevante. Se superar, há vazamento ou erro de medida. Sustentada por [30][31] só como motivação.
+- **P4** calibração: erro de calibração esperado abaixo de um limiar (a fixar) a partir de *n* decisões.
+- **P5** em run 1 (poucas decisões) o modelo **sabe que não sabe**: confiança média baixa, e a acurácia não é pior que a baseline A.
+- **P6** perfil de uma run: top-3 na run 1 acima do acaso (descritivo, sem limiar de aceitação, mesma lógica do k = 1 da V0.2).
+
+Limitação a declarar de antemão: agentes sintéticos estacionários e sem aprendizado; validade discriminante entre agentes não é validade em humanos.
+
+## 6. Chefe preditivo
+
+**Quando o chefe consulta.** No início de cada decisão do chefe (escolha do próximo padrão e do momento do ataque), usa a distribuição do jogador **condicionada ao contexto atual** (distância, estado). Não prevê a tecla seguinte: prevê a **classe de resposta** do jogador (esquivar, bloquear, recuar, atacar, ficar parado).
+
+**O que o chefe faz com a previsão (minhas escolhas; todas dentro dos tetos de justiça):**
+- Se a previsão é "esquiva" com confiança alta: escolher o padrão cuja janela pune a esquiva no mesmo instante (variar o atraso dentro da faixa de telegrafia **sem encurtá-la**).
+- Se é "bloqueio": preferir o padrão que o bloqueio absorve menos (investida longa) ou esperar a recuperação do bloqueio.
+- Se é "recuo / manter distância": avançar ou lançar barragem dentro dos limites atuais.
+- Se é "atacar": recuar ou abrir a janela de punição que já existe.
+
+**Papel de `W` (régua de sabedoria do chefe, a mesma dos inimigos comuns):**
+- O limiar de confiança para agir é `τ(W)`: alto em Incompetente (quase nunca age sobre a previsão), baixo em Sábio, mas **nunca abaixo da confiança calibrada mínima** que a avaliação P4 sustentar.
+- Em Incompetente o chefe usa um modelo quase uniforme e, de propósito, às vezes escolhe contra a previsão (decisão errada declarada, como o autor pediu); a fração de erro deliberado cai com `W`.
+- Dados usados **desde a run 1**: o portão `facedBoss` e a entrada em 3 runs saem do cálculo de `W` e do preditor. Esse ajuste do chefe atual é um passo separado (seção 8).
+
+**Realimentação (risco de pesquisa).** O chefe muda o que o jogador faz. O preditor treinado nos encontros **com** chefe aprende uma dinâmica que depende do chefe. Mitigações: (a) o modelo principal treina com **todas** as ações do jogo, e o chefe só consulta; (b) a avaliação offline P1–P6 usa logs **com o chefe desligado**; (c) a ablação da seção 7 compara o mesmo agente contra chefes diferentes; (d) o log guarda cada previsão feita pelo chefe (`boss.prediction {top1, p1, entropy, acted, W}`) para auditar depois.
+
+## 7. Validação do chefe (ablação, pré-registrar)
+
+Agentes sintéticos contra três chefes: **C0** sem previsão (parâmetros atuais sem hábitos), **C1** chefe atual por hábitos, **C2** chefe preditivo. Mesma semente por par. Desfechos: dano médio recebido pelo chefe por minuto, tempo até a vitória do jogador, taxa de esquiva bem-sucedida do agente, fração de ataques do chefe que acertam. Esperado (hipótese, não achado): C2 reduz a taxa de esquiva e a vitória dos estilos previsíveis (repetitivo, bloqueador, evasivo), sem efeito no aleatório, e sem aumento de dano inevitável (checagem de justiça nos tetos). Mesmo critério de honestidade da calibração dos inimigos: reportar por estilo, não só a mediana.
+
+## 8. Decomposição em sub-projetos e ordem (recomendação)
+
+1. **5b-1 Preditor + avaliação offline** (seções 4–5): biblioteca pura em `src/predictor/`, harness e pré-registro. Não toca o jogo. Entrega a curva acurácia × jogo (P2) e a calibração (P4). *Começar por aqui.*
+2. **5b-2 Persistência e HUD de previsão**: modelo persistido com o perfil e painel com acurácia acumulada, confiança e curva de calibração (M16 do documento técnico).
+3. **6a Chefe consome a previsão** (seção 6) com `W`, sem o portão `facedBoss` e sem a entrada em 3 runs; evento `boss.prediction`; `GAME_VERSION` sobe.
+4. **6b Validação por ablação** (seção 7).
+
+Cada passo termina com testes, revisão e playtest antes do próximo; 5b-1 pode rodar sem jogador humano.
+
+## 9. O que depende do autor
+
+- **Limiares** das hipóteses P1–P6 (proponho P1: top-1 ≥ baseline A + 0,05 em pelo menos 3 dos 4 estilos; P3: diferença ≤ 0,03; P4: erro de calibração ≤ 0,10 com 200 decisões), e se o pré-registro vale como na V0.2.
+- Se o **erro deliberado em Incompetente** (chefe escolhe contra a previsão às vezes) é aceitável para o jogador ou deve ser só "ignorar a previsão".
+- Se a ablação C0/C1/C2 basta como validação do chefe ou se o orientador exige jogadores humanos.
+- Quais artigos da lista abrir primeiro e em que formato entram na tese (seção 7 de `referencias-preditivo-boss.md`).
+
+## 10. Riscos conhecidos
+
+- Poucas decisões por jogador na run 1: o N-grama de ordem 3 quase não tem dado; o back-off e o *prior* de família A carregam a previsão. P5 mede isso.
+- Alfabeto grande demais dilui contagens; se P1 falhar, reduzir faixas de contexto antes de trocar de modelo.
+- Resultado favorável só em agentes estacionários: declarar na tese.
+- O chefe que ajusta o próprio comportamento muda a distribuição do jogador (não estacionária); coberto parcialmente pelas mitigações da seção 6.
