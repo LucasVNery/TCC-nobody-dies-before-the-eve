@@ -38,7 +38,7 @@ describe('tuningFor', () => {
 
   it('matches the formulas at a mid point', () => {
     const t = tuningFor(0.5, 0.5);
-    expect(t.patternPauseMs).toBeCloseTo(590, 9);
+    expect(t.patternPauseMs).toBeCloseTo(575, 9);
     expect(t.chaseSpeedMult).toBeCloseTo(1 + 0.05 + 0.0375, 9);
   });
 

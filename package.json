@@ -10,7 +10,8 @@
     "test": "vitest run",
     "v0": "vite-node tools/run-v0.ts",
     "v02": "vite-node tools/run-v02.ts",
-    "volume": "vite-node tools/measure-volume.ts"
+    "volume": "vite-node tools/measure-volume.ts",
+    "calibrate:sabedoria": "vite-node tools/calibrate-sabedoria.ts"
   },
   "devDependencies": {
     "fake-indexeddb": "^6.2.5",

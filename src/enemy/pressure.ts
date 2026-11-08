@@ -19,7 +19,7 @@ export const NEUTRAL_TUNING: EnemyTuning = {
 
 export const PRESSURE_CONFIG = {
   pauseMinMs: 400,
-  pauseAtMaxMs: 480,
+  pauseAtMaxMs: 450,
   chaseBase: 0.10,
   chaseKiting: 0.15,
   chaseMaxMult: 1.25,
@@ -41,7 +41,7 @@ export function tuningFor(w: number, k: number): EnemyTuning {
   const W = clamp01(w);
   const K = clamp01(k);
   const c = PRESSURE_CONFIG;
-  const pauseSlope = NEUTRAL_TUNING.patternPauseMs - c.pauseAtMaxMs; // 220
+  const pauseSlope = NEUTRAL_TUNING.patternPauseMs - c.pauseAtMaxMs; // 250
   return {
     patternPauseMs: Math.max(c.pauseMinMs, NEUTRAL_TUNING.patternPauseMs - pauseSlope * W),
     chaseSpeedMult: Math.min(c.chaseMaxMult, 1 + c.chaseBase * W + c.chaseKiting * W * K),
