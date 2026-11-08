@@ -32,17 +32,18 @@ function build(enemies?: TelemetryStackOptions['enemies'], accumulator = new Pro
 }
 
 /**
- * Plays the scripted bot until 3 runs have ended (fixed tick budget, same for every stack). The game log minus the
- * `encounter.enemy_wisdom` metadata (logged only when wisdom is on) and minus `seq`, which that event shifts.
+ * Plays the scripted bot until 3 runs have ended (fixed tick budget, same for every stack). `json`: the game log minus
+ * the `encounter.enemy_wisdom` metadata (logged only when wisdom is on) and minus `seq`, which that event shifts.
+ * `rawJson`: the whole drained log as is (seq included), for strict identity of the default path.
  */
-function threeRuns(enemies?: TelemetryStackOptions['enemies']): { json: string; runs: number; wisdomEvents: number } {
+function threeRuns(enemies?: TelemetryStackOptions['enemies']): { json: string; rawJson: string; runs: number; wisdomEvents: number } {
   const { stack, runEnds } = build(enemies);
   stack.startSession(INFO, null);
   let guard = 0;
   while (runEnds.count < 3 && guard++ < 100) runBot(stack, 600);
   const log = stack.recorder.drain();
   const game = log.filter((e) => e.type !== 'encounter.enemy_wisdom').map(({ seq: _seq, ...rest }) => rest);
-  return { json: JSON.stringify(game), runs: runEnds.count, wisdomEvents: log.length - game.length };
+  return { json: JSON.stringify(game), rawJson: JSON.stringify(log), runs: runEnds.count, wisdomEvents: log.length - game.length };
 }
 
 /** Player stands still where it starts; kept alive. Counts enemy.attack_start over `ms`. */
@@ -121,6 +122,8 @@ describe('enemy tuning integration (opt-in)', () => {
     expect(fixed0.wisdomEvents).toBeGreaterThan(0);
     expect(fixed0.json).toBe(plain.json);
     expect(plainAgain.json).toBe(plain.json);
+    // Strict identity of the default path: two runs without `enemies` give the same raw log, seq included.
+    expect(plainAgain.rawJson).toBe(plain.rawJson);
   }, 60_000);
 
   it('(b) wisdom fixed 1: more attacks in 60 s against a player standing still nearby', () => {

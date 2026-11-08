@@ -8,6 +8,10 @@ import { runBot } from '../telemetry/testing/scriptedBot';
 import { computeWisdom, wisdomTier, enemyTypeOf, WISDOM_TIERS } from './wisdom';
 import { PRESSURE_CONFIG } from './pressure';
 import { enemyWisdomLine } from '../scenes/hud/gameplayHud';
+import { EventBus } from '../core/eventBus';
+import type { GameEvents } from '../core/events';
+import { OpportunitySystem } from '../opportunity/opportunitySystem';
+import { AssaltanteController } from '../combat/assaltanteController';
 
 const STEP = 1000 / 60;
 const INFO = sessionStartPayload('2026-11-08T00:00:00.000Z', true);
@@ -126,7 +130,16 @@ describe('enemyTypeOf', () => {
     expect(enemyTypeOf({ variant: undefined })).toBe('assaltante');
     expect(enemyTypeOf({ variant: 'assaltante' })).toBe('assaltante');
     expect(enemyTypeOf({ variant: 'arqueiro' })).toBe('arqueiro');
-    expect(enemyTypeOf({ variant: 'something-else' })).toBe('assaltante');
+  });
+
+  it('reads the controller variant', () => {
+    const bus = new EventBus<GameEvents>();
+    const enemy = new AssaltanteController(bus, new OpportunitySystem(bus), { x: 0, y: 0, width: 20, height: 20 });
+    expect(enemyTypeOf(enemy)).toBe('assaltante');
+    enemy.configureArcher({ wisdom: 0 });
+    expect(enemyTypeOf(enemy)).toBe('arqueiro');
+    enemy.clearArcher();
+    expect(enemyTypeOf(enemy)).toBe('assaltante');
   });
 });
 

@@ -14,6 +14,8 @@ import { ELITE, ELITE_TELEGRAPH_MS, type AttackKind } from './eliteDefs';
 import { predictThreatMs, type ChaseTelegraphConfig, type ChaseTelegraphSnapshot } from './threatPrediction';
 import type { ThreatAssessor } from './patience';
 import { NEUTRAL_TUNING, PRESSURE_CONFIG, tuningFor, type EnemyTuning } from '../enemy/pressure';
+import { ARCHER, ARCHER_PROGRESS_EPSILON, ARCHER_RECOVERY_MS, type EnemyVariant } from './archerDefs';
+import { aimShot, archerCooldownMs, archerMove, canShoot, shotWindowMs } from './archerBehavior';
 
 /** The plain swing's telegraph; the real value logged as windows_ms.telegraph_swing. */
 export const TELEGRAPH_MS = ELITE_TELEGRAPH_MS.swing;
@@ -32,6 +34,27 @@ const longTravelFor = (distance: number): number =>
 /** Lunge cooldown under a tuning scale: the shared constant untouched at scale 1, never below the floor otherwise. */
 const scaledCooldownMs = (baseMs: number, scale: number): number =>
   scale === 1 ? baseMs : Math.max(PRESSURE_CONFIG.lungeCooldownFloorMs, baseMs * scale);
+
+/** A fired archer shot, handed to Encounter once (like the player's takeLaunch). */
+export interface ArcherShot {
+  /** Archer centre. */
+  origin: Vec2;
+  /** Unit vector. */
+  dir: Vec2;
+  speed: number;
+  damage: number;
+  range: number;
+  /** Duration of the dodge window opened with the shot. */
+  windowMs: number;
+}
+
+/** Presentation view of the archer's aim line; progress runs 0..1 across the 600 ms telegraph. */
+export interface ShotTelegraphView {
+  progress: number;
+  /** Archer centre. */
+  origin: Vec2;
+  direction: Vec2;
+}
 
 /** Presentation view of the wind-up in progress; progress runs 0..1 across the current telegraph. */
 export interface TelegraphView {
@@ -105,6 +128,19 @@ export class AssaltanteController implements ThreatAssessor {
   private _tuning: EnemyTuning = NEUTRAL_TUNING;
   private _wisdom = 0;
   private _kitingLevel = 0;
+  /** Archer variant (configureArcher/clearArcher; kept across respawn). 'assaltante' = the melee enemy as before. */
+  private _variant: EnemyVariant = 'assaltante';
+  /** Archer: time until the next telegraph may start (reset when a telegraph starts). */
+  private archerCooldown: number = ARCHER.cooldownMs;
+  private strafeSign: 1 | -1 = 1;
+  /** Archer: the last retreat made no progress (arena edge/corner), so it shoots instead of fleeing. */
+  private cornered = false;
+  /** Archer: player position on the previous step and the velocity measured from it (px/s), for the lead. */
+  private prevPlayerPosition: Vec2 | null = null;
+  private playerVelocity: Vec2 = { x: 0, y: 0 };
+  /** Archer: the shot fired and not yet taken by Encounter, and its open dodge window. */
+  private pendingShot: ArcherShot | null = null;
+  private shotOppId: string | null = null;
 
   constructor(
     private bus: EventBus<GameEvents>,
@@ -196,7 +232,50 @@ export class AssaltanteController implements ThreatAssessor {
   }
 
   get maxHp(): number {
-    return this.bossMaxHp ?? ASSALTANTE_MAX_HP;
+    return this.bossMaxHp ?? (this._variant === 'arqueiro' ? ARCHER.maxHp : ASSALTANTE_MAX_HP);
+  }
+
+  /** Which enemy this controller plays: the melee Assaltante (default) or the ranged Archer. */
+  get variant(): EnemyVariant {
+    return this._variant;
+  }
+
+  /**
+   * Archer mode: a fresh enemy (as after respawn, position kept) playing the Archer with ARCHER.maxHp, its shot
+   * cooldown and aim lead driven by `wisdom`. Open windows are closed as source_interrupted, like respawn.
+   * respawn() keeps the variant until clearArcher().
+   */
+  configureArcher(opts: { wisdom: number }): void {
+    this._variant = 'arqueiro';
+    this.setWisdom(opts.wisdom);
+    this.respawn(this._position, 'source_interrupted');
+  }
+
+  /**
+   * Back to the Assaltante: a fresh one at the same position (its windows closed as source_interrupted), since
+   * the archer's states would not carry over. No-op when the controller is not the archer.
+   */
+  clearArcher(): void {
+    if (this._variant !== 'arqueiro') return;
+    this._variant = 'assaltante';
+    this.respawn(this._position, 'source_interrupted');
+  }
+
+  /** The shot fired since the last call, once; null otherwise (always null for the Assaltante). */
+  takeShot(): ArcherShot | null {
+    const shot = this.pendingShot;
+    this.pendingShot = null;
+    return shot;
+  }
+
+  /** The archer's aim line while it telegraphs a shot; null otherwise (always null for the Assaltante). */
+  get shotTelegraph(): ShotTelegraphView | null {
+    if (this._variant !== 'arqueiro' || this.state !== 'attacking') return null;
+    return {
+      progress: Math.min(1, this.phaseElapsedMs / ARCHER.telegraphMs),
+      origin: { x: this._position.x + this.width / 2, y: this._position.y + this.height / 2 },
+      direction: { x: this._attackDirection.x, y: this._attackDirection.y },
+    };
   }
 
   /** A barrage is queued or one of its swings is in progress. */
@@ -256,6 +335,7 @@ export class AssaltanteController implements ThreatAssessor {
    * to the arena). Open windows are closed as source_interrupted, like respawn.
    */
   configureBoss(opts: { maxHp: number; advanceMult: number; bodyScale: number }): void {
+    this._variant = 'assaltante'; // the boss is always the Assaltante body
     this.respawn(this._position, 'source_interrupted');
     this.bossMaxHp = opts.maxHp;
     this.advanceMult = opts.advanceMult;
@@ -304,11 +384,14 @@ export class AssaltanteController implements ThreatAssessor {
 
   /** Locked into an attack (swing or lunge): any other player action is a wrong answer. */
   get isCommitted(): boolean {
+    // The archer's telegraph has no window to answer; its shot window is resolved by the projectile flow.
+    if (this._variant === 'arqueiro') return false;
     return this.state === 'attacking' || this.state === 'lunging';
   }
 
-  /** Kind of the attack in progress (the lunge included); null while not attacking. */
+  /** Kind of the melee attack in progress (the lunge included); null while not attacking and for the archer. */
   get attackKind(): AttackKind | null {
+    if (this._variant === 'arqueiro') return null;
     if (this.state === 'lunging') return 'lunge';
     if (this.state === 'attacking') return this.patternKind;
     return null;
@@ -316,6 +399,7 @@ export class AssaltanteController implements ThreatAssessor {
 
   /** The wind-up in progress (swing, combo strike, slam or lunge aim); null outside any telegraph. */
   get telegraph(): TelegraphView | null {
+    if (this._variant === 'arqueiro') return null; // the archer's wind-up is shotTelegraph
     const origin = { x: this._position.x + this.width / 2, y: this._position.y + this.height / 2 };
     const direction = { x: this._attackDirection.x, y: this._attackDirection.y };
     if (this.state === 'lunging') {
@@ -360,6 +444,7 @@ export class AssaltanteController implements ThreatAssessor {
 
   /** HP damage of the strike in progress (the slam hits harder). */
   get currentStrikeDamage(): number {
+    if (this._variant === 'arqueiro') return ARCHER.shotDamage;
     return this.state === 'attacking' && this.patternKind === 'slam' ? ELITE.slamDamage : ELITE.swingDamage;
   }
 
@@ -446,7 +531,7 @@ export class AssaltanteController implements ThreatAssessor {
     this._bodyScale = 1;
     this.width = this.baseWidth;
     this.height = this.baseHeight;
-    this.hp = ASSALTANTE_MAX_HP;
+    this.hp = this._variant === 'arqueiro' ? ARCHER.maxHp : ASSALTANTE_MAX_HP;
     this.state = 'idle';
     this.phaseElapsedMs = 0;
     this._activeRuleId = null;
@@ -467,16 +552,35 @@ export class AssaltanteController implements ThreatAssessor {
     this.bossMaxHp = null;
     this.advanceMult = 1;
     this.clearBarrage();
+    this.resetArcherState();
     // k is per encounter (W stays until RunDirector sends the next one).
     if (this._kitingLevel !== 0) this.setKitingLevel(0);
   }
 
-  private closeOpenWindows(reason: InvalidReason): void {
+  /** First shot no earlier than the Assaltante's first attack; nothing pending. */
+  private resetArcherState(): void {
+    this.archerCooldown = Math.max(ELITE.firstAttackDelayMs, archerCooldownMs(this._wisdom));
+    this.strafeSign = 1;
+    this.cornered = false;
+    this.prevPlayerPosition = null;
+    this.playerVelocity = { x: 0, y: 0 };
+    this.pendingShot = null;
+  }
+
+  /**
+   * `includeShot`: also the archer's in-flight shot window (always null for the Assaltante). A stagger passes
+   * false: it interrupts the archer, it does not take back a shot already in the air.
+   */
+  private closeOpenWindows(reason: InvalidReason, includeShot = true): void {
     for (const id of [this.activeOppId, this.lungeDodgeOppId]) {
       if (id) this.opp.resolve(id, 'invalid', { reason });
     }
     this.activeOppId = null;
     this.lungeDodgeOppId = null;
+    if (includeShot && this.shotOppId) {
+      this.opp.resolve(this.shotOppId, 'invalid', { reason });
+      this.shotOppId = null;
+    }
   }
 
   /**
@@ -485,7 +589,7 @@ export class AssaltanteController implements ThreatAssessor {
    * punish window.
    */
   stagger(ms: number): void {
-    this.closeOpenWindows('source_interrupted');
+    this.closeOpenWindows('source_interrupted', false);
     this.state = 'recovering';
     this.phaseElapsedMs = 0;
     this.lungeMoving = false;
@@ -502,6 +606,7 @@ export class AssaltanteController implements ThreatAssessor {
   }
 
   attackHitbox(): AttackSector | null {
+    if (this._variant === 'arqueiro') return null; // the archer hits only through its projectile
     const lungeStrike = this.state === 'lunging' && this.lungeMoving;
     if (!lungeStrike) {
       if (this.state !== 'attacking') return null;
@@ -524,6 +629,7 @@ export class AssaltanteController implements ThreatAssessor {
   }
 
   msUntilThreatens(target: AABB, horizonMs: number): number | null {
+    if (this._variant === 'arqueiro') return null; // no melee threat (patience is not measured against it)
     if (this.state === 'lunging') {
       const cx = this._position.x + this.width / 2 - (target.x + target.width / 2);
       const cy = this._position.y + this.height / 2 - (target.y + target.height / 2);
@@ -605,6 +711,10 @@ export class AssaltanteController implements ThreatAssessor {
   }
 
   step(stepMs: number, playerPosition: Vec2): void {
+    if (this._variant === 'arqueiro') {
+      this.stepArcher(stepMs, playerPosition);
+      return;
+    }
     const anchor = this.anchor;
     const dx = playerPosition.x - anchor.x;
     const dy = playerPosition.y - anchor.y;
@@ -724,6 +834,98 @@ export class AssaltanteController implements ThreatAssessor {
     }
   }
 
+  /**
+   * Archer step (decisions in archerBehavior): keep the distance band, telegraph a shot for ARCHER.telegraphMs
+   * standing still (aim following the player), fire (attack_start {kind:'shot'}, then the dodge window, then the
+   * shot is ready for takeShot), recover briefly with no punish window. The body is always base size here.
+   */
+  private stepArcher(stepMs: number, playerPosition: Vec2): void {
+    const dx = playerPosition.x - this._position.x;
+    const dy = playerPosition.y - this._position.y;
+    const distanceToPlayer = Math.hypot(dx, dy);
+    const prev = this.prevPlayerPosition;
+    this.playerVelocity =
+      prev && stepMs > 0
+        ? { x: ((playerPosition.x - prev.x) * 1000) / stepMs, y: ((playerPosition.y - prev.y) * 1000) / stepMs }
+        : { x: 0, y: 0 };
+    this.prevPlayerPosition = { x: playerPosition.x, y: playerPosition.y };
+    this.playerPosition = { x: playerPosition.x, y: playerPosition.y };
+    this.archerCooldown = Math.max(0, this.archerCooldown - stepMs);
+    this.ageMs += stepMs;
+
+    if (this.state === 'idle' || this.state === 'chasing') {
+      if (canShoot({ cooldownMs: this.archerCooldown, distance: distanceToPlayer, cornered: this.cornered })) {
+        this.state = 'attacking';
+        this._activeRuleId = 'arqueiro.shot';
+        this.phaseElapsedMs = 0;
+        this.archerCooldown = archerCooldownMs(this._wisdom);
+        this.aimShotNow(playerPosition);
+      } else {
+        this._activeRuleId = 'arqueiro.move';
+        this.archerReposition(stepMs, { x: dx, y: dy });
+      }
+    }
+
+    this.phaseElapsedMs += stepMs;
+
+    if (this.state === 'attacking') {
+      const aim = this.aimShotNow(playerPosition);
+      if (this.phaseElapsedMs >= ARCHER.telegraphMs) this.fireShot(aim.flightMs);
+      return;
+    }
+
+    if (this.state === 'recovering' && this.phaseElapsedMs >= this.recoveryDurationMs) {
+      this.recoveryDurationMs = RECOVERY_MS;
+      this.state = 'idle';
+      this.phaseElapsedMs = 0;
+    }
+  }
+
+  /** Points the aim at the player (with the wisdom lead) and returns the flight time to the aim point. */
+  private aimShotNow(playerPosition: Vec2): { flightMs: number } {
+    const aim = aimShot(this._position, playerPosition, this.playerVelocity, this._wisdom, this._attackDirection);
+    this._attackDirection = aim.dir;
+    return aim;
+  }
+
+  private fireShot(flightMs: number): void {
+    const windowMs = shotWindowMs(flightMs);
+    this.pendingShot = {
+      origin: { x: this._position.x + this.width / 2, y: this._position.y + this.height / 2 },
+      dir: { x: this._attackDirection.x, y: this._attackDirection.y },
+      speed: ARCHER.shotSpeed,
+      damage: ARCHER.shotDamage,
+      range: ARCHER.shotRange,
+      windowMs,
+    };
+    // attack start first: it is the cause of the dodge window (log order = causal order)
+    this.bus.emit('enemy.attack_start', { kind: 'shot' });
+    this.shotOppId = this.opp.open('dodge', 'arqueiro.shot', windowMs);
+    this.state = 'recovering';
+    this.phaseElapsedMs = 0;
+    this.recoveryDurationMs = ARCHER_RECOVERY_MS;
+  }
+
+  /**
+   * One movement step. A retreat that makes no progress (arena corner/edge) leaves the archer standing still and
+   * cornered, so it shoots on its next cooldown; a blocked strafe switches side.
+   */
+  private archerReposition(stepMs: number, toPlayer: Vec2): void {
+    const away = { x: -this._attackDirection.x, y: -this._attackDirection.y };
+    const move = archerMove(toPlayer, this.strafeSign, away);
+    const before = this._position;
+    const after = clampToArena(applyMovement(before, move.dir, move.speed, stepMs), this.width, this.height, ARENA_BOUNDS);
+    const intended = (move.speed * stepMs) / 1000;
+    const moved = Math.hypot(after.x - before.x, after.y - before.y);
+    const stuck = moved < intended * ARCHER_PROGRESS_EPSILON;
+    this.cornered = move.mode === 'retreat' && stuck;
+    if (move.mode === 'strafe' && stuck) this.strafeSign = this.strafeSign === 1 ? -1 : 1;
+    this.state = stuck ? 'idle' : 'chasing';
+    if (!stuck) this._position = after;
+    // Facing the player; with the player on the same spot it keeps the last facing (the retreat fallback above).
+    if (toPlayer.x !== 0 || toPlayer.y !== 0) this._attackDirection = normalizeVelocity(toPlayer.x, toPlayer.y);
+  }
+
   private chase(stepMs: number, dx: number, dy: number, distanceToPlayer: number): void {
     this.state = 'chasing';
     const direction = distanceToPlayer > 0 ? normalizeVelocity(dx, dy) : { x: 0, y: 0 };
@@ -787,6 +989,12 @@ export class AssaltanteController implements ThreatAssessor {
   }
 
   onPlayerDodgeSuccess(): void {
+    if (this._variant === 'arqueiro') {
+      // A dodge through the archer's shot answers its window.
+      if (this.shotOppId) this.opp.resolve(this.shotOppId, 'taken');
+      this.shotOppId = null;
+      return;
+    }
     if (this.isCommitted && this.activeOppId) {
       this.opp.resolve(this.activeOppId, 'taken');
       if (this.activeOppId === this.lungeDodgeOppId) this.lungeDodgeOppId = null;

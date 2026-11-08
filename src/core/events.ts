@@ -8,6 +8,12 @@ import type { AttackKind } from '../combat/eliteDefs';
 import type { BossAdaptRecord } from '../boss/types';
 import type { WisdomTierId, EnemyTypeId } from '../enemy/wisdom';
 
+/**
+ * Kinds logged in enemy.attack_start: the melee AttackKind (unchanged, the V0 experiments import it) plus the
+ * archer's 'shot'.
+ */
+export type EnemyAttackKind = AttackKind | 'shot';
+
 export interface PlayerActionPayload {
   actionId: string;
   actionType: ActionType;
@@ -105,7 +111,7 @@ export type GameEvents = {
   'player.stamina_denied': { action: string };
   'player.guard_break': EmptyPayload;
   'player.hurt': PlayerHurtPayload;
-  'enemy.attack_start': { kind: AttackKind; hit?: 1 | 2 };
+  'enemy.attack_start': { kind: EnemyAttackKind; hit?: 1 | 2 };
   'enemy.hurt': EnemyHurtPayload;
   'projectile.hit': { id: number; dmg: number };
   'projectile.expire': { id: number };

@@ -1,6 +1,7 @@
 // src/enemy/wisdom.ts
 import { readProfile } from '../profile/profileReading';
 import type { ProfileView } from '../profile/profileView';
+import type { EnemyVariant } from '../combat/archerDefs';
 
 export type WisdomTierId = 'incompetente' | 'desatento' | 'espertinho' | 'astuto' | 'sabio';
 
@@ -27,15 +28,12 @@ export function computeWisdom(view: ProfileView): number {
   return Math.min(1, Math.max(0, sum / readings.length));
 }
 
-/** Enemy kinds named in the `encounter.enemy_wisdom` log event. */
-export type EnemyTypeId = 'assaltante' | 'arqueiro';
+/** Enemy kinds named in the `encounter.enemy_wisdom` log event: the controller's variants. */
+export type EnemyTypeId = EnemyVariant;
 
-/**
- * The logged enemy type of a controller: its `variant` when it is the archer, otherwise the Assaltante
- * (the controllers that have no variant field, as the Assaltante today, default to it).
- */
-export function enemyTypeOf(enemy: object): EnemyTypeId {
-  return (enemy as { variant?: unknown }).variant === 'arqueiro' ? 'arqueiro' : 'assaltante';
+/** The logged enemy type of a controller: its `variant` ('assaltante' when absent). */
+export function enemyTypeOf(enemy: { readonly variant?: EnemyVariant }): EnemyTypeId {
+  return enemy.variant ?? 'assaltante';
 }
 
 /** Highest tier whose min <= w; w is clamped to [0,1]. */

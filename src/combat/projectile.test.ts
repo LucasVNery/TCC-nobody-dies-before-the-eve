@@ -64,4 +64,66 @@ describe('ProjectileSystem', () => {
     sys.clear();
     expect(sys.active).toHaveLength(0);
   });
+
+  it('a launch without the new fields keeps the bow trajectory and reports no per-shot damage', () => {
+    const sys = new ProjectileSystem();
+    const id = sys.spawn(launch);
+    const target = { x: 100, y: 0, width: 20, height: 20 };
+    let hitDamage = new Map<number, number | undefined>();
+    for (let i = 0; i < 40 && hitDamage.size === 0; i++) hitDamage = sys.step(TICK, target).hitDamage;
+    expect([...hitDamage.keys()]).toEqual([id]);
+    expect(hitDamage.get(id)).toBeUndefined();
+    const sys2 = new ProjectileSystem();
+    sys2.spawn({ ...launch, speed: PROJECTILE.speed, range: PROJECTILE.range, radius: PROJECTILE.radius });
+    const sys1 = new ProjectileSystem();
+    sys1.spawn(launch);
+    for (let i = 0; i < 10; i++) {
+      sys1.step(TICK, FAR);
+      sys2.step(TICK, FAR);
+    }
+    expect(sys2.active[0].pos).toEqual(sys1.active[0].pos);
+  });
+
+  it('with speed 300 it travels 3 px per 10 ms', () => {
+    const sys = new ProjectileSystem();
+    sys.spawn({ ...launch, speed: 300 });
+    sys.step(10, FAR);
+    expect(sys.active[0].pos.x).toBeCloseTo(3, 9);
+    sys.step(10, FAR);
+    expect(sys.active[0].travelled).toBeCloseTo(6, 9);
+  });
+
+  it('uses the launch range and radius when given', () => {
+    const sys = new ProjectileSystem();
+    const id = sys.spawn({ ...launch, speed: 300, range: 400 });
+    let ticks = 0;
+    let expired: number[] = [];
+    while (sys.active.length > 0 && ticks < 1000) {
+      expired = sys.step(10, FAR).expired;
+      ticks++;
+    }
+    expect(expired).toEqual([id]);
+    expect(ticks).toBe(134); // 400 / 3 = 133.3
+    // radius 0: a target 5 px off the line is missed; the default radius 8 would hit it
+    const thin = new ProjectileSystem();
+    thin.spawn({ ...launch, radius: 0 });
+    const off = { x: 100, y: 15, width: 20, height: 20 };
+    let hit = false;
+    for (let i = 0; i < 40; i++) hit = hit || thin.step(TICK, off).hits.length > 0;
+    expect(hit).toBe(false);
+    const wide = new ProjectileSystem();
+    wide.spawn(launch);
+    hit = false;
+    for (let i = 0; i < 40; i++) hit = hit || wide.step(TICK, off).hits.length > 0;
+    expect(hit).toBe(true);
+  });
+
+  it('hitDamage reports the damage of the shot that hit', () => {
+    const sys = new ProjectileSystem();
+    const a = sys.spawn({ ...launch, speed: 300, damage: 12 });
+    const target = { x: 30, y: 0, width: 20, height: 20 };
+    const r = sys.step(200, target);
+    expect(r.hits).toEqual([a]);
+    expect(r.hitDamage.get(a)).toBe(12);
+  });
 });
