@@ -78,6 +78,25 @@ describe('SessionController', () => {
     await c.shutdown();
   });
 
+  it('mixes archer encounters into the game: the first is the Assaltante, later ones are sometimes the Archer', async () => {
+    const store = new MemoryEventStore();
+    let seed = 100;
+    const c = controller(fakePlatform({ store }).platform, () => seed++); // a new seed per run: new draws
+    await c.start();
+    const enemy = c.stack.encounter.assaltante;
+    expect(enemy.variant).toBe('assaltante');
+    for (let i = 0; i < 30; i++) {
+      enemy.takeDamage(1e9);
+      c.stack.step(1000 / 60);
+    }
+    await c.persist();
+    const types = (await store.readAll()).filter((e) => e.type === 'encounter.enemy_wisdom').map((e) => e.enemy_type);
+    expect(types[0]).toBe('assaltante');
+    expect(types).toContain('arqueiro');
+    expect(types).toContain('assaltante');
+    await c.shutdown();
+  });
+
   it('start on an empty store creates a player, starts run 0 and logs session.start with persistent=false for a memory store', async () => {
     const store = new MemoryEventStore();
     const { platform } = fakePlatform({ store });

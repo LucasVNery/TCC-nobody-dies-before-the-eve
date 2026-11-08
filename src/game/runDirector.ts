@@ -10,6 +10,7 @@ import { BOSS_AFTER_ENCOUNTERS, BOSS_CONFIG, type BossConfig } from '../boss/bos
 import { advanceMult, dashCooldownMs } from '../boss/responses';
 import { BossBrain } from '../boss/bossBrain';
 import { wisdomTier, enemyTypeOf } from '../enemy/wisdom';
+import type { EnemyVariant } from '../combat/archerDefs';
 
 /** Player start position of every run (center of the arena). */
 export const PLAYER_START: Vec2 = {
@@ -68,7 +69,17 @@ export interface RunDirectorOptions {
    * boundaries were applied) and handed to the Assaltante. Without it the enemy keeps the neutral tuning.
    */
   wisdom?: () => number;
+  /**
+   * Archer mix: from the second non-boss encounter of each run on, the enemy is the Archer with probability
+   * `chance`, drawn from a PRNG of its own (runSeed ^ ARCHER_SEED_SALT), once per such encounter, so the shared run
+   * PRNG (spawn points) is untouched. The first encounter of a run and the boss are always the Assaltante.
+   * Absent: the enemy is never switched (the 0.0.7/0.0.8 behaviour, log bit-identical).
+   */
+  archer?: { chance: number };
 }
+
+/** Salt of the archer-mix PRNG seed (runSeed ^ salt), kept apart from the items/enemy/boss salts. */
+export const ARCHER_SEED_SALT = 0xa4c4e2;
 
 /**
  * Owns the encounter → room → run lifecycle over a single Encounter (spec
@@ -89,6 +100,8 @@ export class RunDirector {
   private roomsCleared = 0;
   private encountersCleared = 0;
   private prng: Prng = createPrng(0);
+  /** Archer-mix draws of the current run (reseeded from the run seed in beginRun). */
+  private archerPrng: Prng = createPrng(0);
   private runSeed = 0;
   private bossRoom = false;
   /** The pending boss entry comes from the playtest shortcut; marked in the boss.entry snapshot. */
@@ -191,6 +204,7 @@ export class RunDirector {
     const seed = this.opts.nextSeed() >>> 0;
     this.prng = createPrng(seed);
     this.runSeed = seed;
+    this.archerPrng = createPrng((seed ^ ARCHER_SEED_SALT) >>> 0);
     this.bossRoom = false;
     encounter.boss = null;
     this._roomIdx = 0;
@@ -203,6 +217,7 @@ export class RunDirector {
     encounter.resetPlayer(PLAYER_START); // also restores the base dash cooldown
     encounter.respawnEnemy(pickSpawn(this.prng, PLAYER_START), 'source_interrupted');
     this.applyWisdom();
+    this.applyVariant('assaltante'); // the first encounter of every run (no draw)
     this.bus.emit('run.start', { run_idx: this._runIdx, seed });
     this.bus.emit('room.enter', { room_idx: 0 });
     this.bus.emit('encounter.start', { enc_idx: 0 });
@@ -230,10 +245,38 @@ export class RunDirector {
       this._encIdx = 0;
       this.bus.emit('room.enter', { room_idx: this._roomIdx });
     }
-    if (toBoss) this.enterBossRoom();
-    else this.applyWisdom();
+    if (toBoss) {
+      this.applyVariant('assaltante'); // the boss is always the Assaltante body (configureBoss also forces it)
+      this.enterBossRoom();
+    } else {
+      this.applyWisdom();
+      this.applyVariant(this.drawVariant());
+    }
     this.bus.emit('encounter.start', { enc_idx: this._encIdx });
     this.emitWisdom();
+  }
+
+  /**
+   * Archer draw for a non-boss encounter after the run's first one: one call of the archer PRNG per encounter
+   * (none without the `archer` option).
+   */
+  private drawVariant(): EnemyVariant {
+    const archer = this.opts.archer;
+    if (!archer) return 'assaltante';
+    return this.archerPrng.next() < archer.chance ? 'arqueiro' : 'assaltante';
+  }
+
+  /**
+   * Puts the encounter's enemy in `variant` (the respawn just made kept the previous one), handing the Archer the W
+   * applyWisdom froze for this encounter. Only acts when the Archer is involved (switching to it, re-arming it with the
+   * new W, or leaving it), so without the option or at chance 0 nothing is ever called. The respawn keeps the
+   * position and clears the enemy shots in flight.
+   */
+  private applyVariant(variant: EnemyVariant): void {
+    if (!this.opts.archer) return;
+    const { encounter } = this.opts;
+    if (variant !== 'arqueiro' && encounter.assaltante.variant !== 'arqueiro') return;
+    encounter.respawnEnemy(encounter.assaltante.position, 'source_interrupted', variant, this._enemyWisdom ?? undefined);
   }
 
   /** Non-boss encounter start: reads W once and hands it to the enemy (no-op without the `wisdom` option). */

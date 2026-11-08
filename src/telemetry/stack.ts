@@ -29,7 +29,8 @@ export interface TelemetryStackOptions {
   /**
    * Opt-in enemy tuning. `wisdom`: W from the live profile (`source: 'profile'`) or a fixed value, read at each
    * non-boss encounter start, plus the in-fight kiting detector. Absent: the 0.0.7 enemy, log bit-identical.
-   * `archer` is reserved for the ranged enemy (not wired yet).
+   * `archer`: from the second non-boss encounter of each run on, the enemy is the Archer with probability `chance`
+   * (own PRNG from the run seed, see RunDirectorOptions.archer). Absent or chance 0: never the Archer, log identical.
    */
   enemies?: { wisdom?: { source: 'profile' } | { fixed: number }; archer?: { chance: number } };
 }
@@ -103,6 +104,7 @@ export function createTelemetryStack(opts: TelemetryStackOptions): TelemetryStac
         }
       : {}),
     ...(wisdom ? { wisdom } : {}),
+    ...(opts.enemies?.archer ? { archer: { chance: opts.enemies.archer.chance } } : {}),
   });
   const closeAbandonedRun = (run: AbandonedRun): void => {
     recorder.withIndices(run, () => {
