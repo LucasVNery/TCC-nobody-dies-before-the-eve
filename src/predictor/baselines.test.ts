@@ -65,4 +65,22 @@ describe('baselines', () => {
     expect(topK(d, 2)).toEqual([ALPHABET[4], ALPHABET[0]]);
     expect(top1(d).symbol).toBe(ALPHABET[4]);
   });
+
+  it('ignores symbols outside the alphabet', () => {
+    const a = ALPHABET[0]!;
+    for (const make of [createMostFrequent, createRepeatLast]) {
+      const ref = make();
+      const p = make();
+      for (const x of [ref, p]) {
+        x.startRun();
+        x.observe(a);
+        x.observe(a);
+      }
+      p.observe('zzz');
+      const d = p.predict();
+      expect(Math.abs(sum(d) - 1)).toBeLessThan(1e-9);
+      for (const s of ALPHABET) expect(d[s]).toBeGreaterThan(0);
+      expect(d).toEqual(ref.predict());
+    }
+  });
 });

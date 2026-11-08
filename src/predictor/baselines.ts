@@ -21,6 +21,7 @@ function uniform(alphabet: readonly string[]): Distribution {
 
 /** Baseline A: relative frequency of everything observed so far (counts persist across runs). */
 export function createMostFrequent(alphabet: readonly string[] = ALPHABET): Predictor {
+  const known = new Set(alphabet);
   const counts = new Map<string, number>();
   let total = 0;
   return {
@@ -30,6 +31,7 @@ export function createMostFrequent(alphabet: readonly string[] = ALPHABET): Pred
       return mix(alphabet, (s) => (counts.get(s) ?? 0) / total);
     },
     observe(symbol) {
+      if (!known.has(symbol)) return;
       counts.set(symbol, (counts.get(symbol) ?? 0) + 1);
       total++;
     },
@@ -38,6 +40,7 @@ export function createMostFrequent(alphabet: readonly string[] = ALPHABET): Pred
 
 /** Baseline B: predicts the last observed symbol; uniform at the start of each run. */
 export function createRepeatLast(alphabet: readonly string[] = ALPHABET): Predictor {
+  const known = new Set(alphabet);
   let last: string | undefined;
   return {
     startRun() {
@@ -49,6 +52,7 @@ export function createRepeatLast(alphabet: readonly string[] = ALPHABET): Predic
       return mix(alphabet, (s) => (s === l ? 1 : 0));
     },
     observe(symbol) {
+      if (!known.has(symbol)) return;
       last = symbol;
     },
   };
