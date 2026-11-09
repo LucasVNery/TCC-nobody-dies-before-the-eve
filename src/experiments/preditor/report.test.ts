@@ -20,7 +20,7 @@ function steps(hits: readonly number[], runIdx: number, offset = 0): StepScore[]
 function player(styleId: StyleId, replicate: number, perRun: Array<[number, number[]]>): PlayerResult {
   const all: StepScore[] = [];
   for (const [runIdx, hits] of perRun) all.push(...steps(hits, runIdx, all.length));
-  return { styleId, replicate, decisions: all.length, scores: { baselineA: all, baselineB: all, ngram: all, ngramDecay: all } };
+  return { target: 'simbolo', styleId, replicate, decisions: all.length, scores: { baselineA: all, baselineB: all, ngram: all, ngramDecay: all } };
 }
 
 const RESULTS: PlayerResult[] = [
@@ -35,7 +35,7 @@ const RESULTS: PlayerResult[] = [
 ];
 
 describe('buildReport', () => {
-  const md = buildReport(RESULTS, evaluateHypotheses(RESULTS), { seed: 4242, gameVersion: '0.0.8', smoke: true, runsPerPlayer: 3 });
+  const md = buildReport(RESULTS, evaluateHypotheses(RESULTS, 'simbolo'), { seed: 4242, gameVersion: '0.0.8', smoke: true, runsPerPlayer: 3 });
 
   it('lists P1-P6 with their verdicts', () => {
     for (const id of ['P1', 'P2', 'P3', 'P4', 'P5', 'P6']) expect(md).toContain(id);
@@ -68,7 +68,7 @@ describe('buildReport', () => {
   });
 
   it('works with no results at all', () => {
-    const empty = buildReport([], evaluateHypotheses([]), { seed: 1, gameVersion: 'x', smoke: false });
+    const empty = buildReport([], evaluateHypotheses([], 'simbolo'), { seed: 1, gameVersion: 'x', smoke: false });
     expect(empty).not.toContain('NaN');
     for (const id of ['P1', 'P2', 'P3', 'P4', 'P5', 'P6']) expect(empty).toContain(id);
   });

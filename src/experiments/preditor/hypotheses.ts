@@ -1,5 +1,8 @@
 // src/experiments/preditor/hypotheses.ts
 // Pre-registered predictor hypotheses P1-P6 (spec 2026-11-08-preditivo-boss-design §5, thresholds proposed in §9).
+// The criterion texts below are written for the PRIMARY target (player response given the known context).
+// For the secondary symbol target the same hypotheses hold with the symbol models: n-gram vs baseline A (P1, P3,
+// P5 on A alone), the 200-decision minimum without a step cutoff (P4) and chance 3/90 (P6).
 // PROVISIONAL: the thresholds are the spec's proposals, pinned by a test; changing one requires the author's
 // decision and a note in the report.
 import type { StyleId } from '../v0/styles';
@@ -29,6 +32,11 @@ export const P4_MIN_DECISIONS = 200;
 /** P5: run-1 n-gram accuracy >= run-1 baseline A accuracy - this. */
 export const P5_RUN1_ACC_SLACK = 0.02;
 
+/** P4 (response target): only players with at least P4_MIN_DECISIONS + this many decisions are evaluated (ECE needs >= this many steps after P4_FROM_STEP_RESPONSE). PROVISIONAL: the author's choice, not from the spec. */
+export const P4_MIN_EVAL_STEPS = 50;
+/** P4 (response target): ECE only over steps with step >= this. */
+export const P4_FROM_STEP_RESPONSE = 200;
+
 // P6 has no threshold (descriptive): top-3 accuracy in run 1 next to chance (3 / alphabet size).
 
 export interface PreditorHypothesis {
@@ -41,7 +49,7 @@ export const PREDITOR_HYPOTHESES: readonly PreditorHypothesis[] = [
   {
     id: 'P1',
     question: 'O N-grama prevê melhor que a linha de base A nos estilos com repertório não uniforme?',
-    criterion: 'top-1 N-grama − linha A (mediana das réplicas) ≥ 0,05 em pelo menos 3 de repetitivo, bloqueador, evasivo, paciente',
+    criterion: 'top-1 do N-grama de contexto − A_ctx e − B (mediana das réplicas, ambas as diferenças) ≥ 0,05 em pelo menos 3 de repetitivo, bloqueador, evasivo, paciente',
   },
   {
     id: 'P2',
@@ -51,21 +59,21 @@ export const PREDITOR_HYPOTHESES: readonly PreditorHypothesis[] = [
   {
     id: 'P3',
     question: 'Controle negativo: no estilo aleatório o N-grama não supera a linha A?',
-    criterion: 'top-1 N-grama − linha A (mediana das réplicas) ≤ 0,03 no aleatório; se maior, suspeitar de vazamento ou erro de medida',
+    criterion: 'controle: A_ctx; top-1 do N-grama de contexto − A_ctx (mediana das réplicas) ≤ 0,03 no aleatório; se maior, suspeitar de vazamento ou erro de medida',
   },
   {
     id: 'P4',
     question: 'O N-grama é calibrado com histórico suficiente?',
-    criterion: 'ECE (10 faixas) ≤ 0,10, mediana dos jogadores com ≥ 200 decisões',
+    criterion: 'ECE (10 faixas) ≤ 0,10 a partir do passo 200, mediana dos jogadores com ≥ 250 decisões',
   },
   {
     id: 'P5',
     question: 'Na run 1 o modelo sabe que não sabe?',
-    criterion: 'confiança média na run 1 < confiança média depois, e acurácia na run 1 ≥ linha A na run 1 − 0,02',
+    criterion: 'confiança média na run 1 < confiança média depois, e acurácia na run 1 ≥ A_ctx na run 1 − 0,02',
   },
   {
     id: 'P6',
     question: 'Com uma run, o top-3 fica acima do acaso?',
-    criterion: 'descritivo: top-3 na run 1 (mediana dos jogadores) ao lado do acaso 3/90',
+    criterion: 'descritivo: top-3 na run 1 (mediana dos jogadores) ao lado do acaso 3/9',
   },
 ];

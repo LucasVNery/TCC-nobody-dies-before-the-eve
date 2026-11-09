@@ -58,8 +58,10 @@ const results = playAllResults(cfg, (done, total) => {
     console.log(`  players ${done}/${total} (${Math.round((now - started) / 1000)} s)`);
   }
 });
-const reports = evaluateHypotheses(results);
-const markdown = buildReport(results, reports, { seed: cfg.seed, gameVersion: GAME_VERSION, smoke: o.smoke, runsPerPlayer: cfg.runsPerPlayer });
+// Task 4 builds the real two-target report; for now only the symbol target feeds it.
+const symbolResults = results.filter((r) => r.target === 'simbolo');
+const reports = evaluateHypotheses(symbolResults, 'simbolo');
+const markdown = buildReport(symbolResults, reports, { seed: cfg.seed, gameVersion: GAME_VERSION, smoke: o.smoke, runsPerPlayer: cfg.runsPerPlayer });
 const elapsedMs = Date.now() - started;
 
 /** Per-player means only (the step lists of a full run would make a huge file). */
@@ -74,7 +76,7 @@ const summary = (steps: readonly StepScore[]) => ({
 const json = {
   meta: { seed: cfg.seed, gameVersion: GAME_VERSION, smoke: o.smoke, cfg, generatedAtIso: new Date().toISOString(), elapsedMs },
   hypotheses: reports,
-  players: results.map((r) => ({
+  players: symbolResults.map((r) => ({
     styleId: r.styleId,
     replicate: r.replicate,
     decisions: r.decisions,
@@ -92,6 +94,6 @@ writeFileSync(join(outDir, 'report.md'), markdown, 'utf8');
 writeFileSync(join(outDir, 'results.json'), `${JSON.stringify(json, null, 2)}\n`, 'utf8');
 
 console.log(`predictor report written to ${outDir}`);
-console.log(`elapsed: ${elapsedMs} ms (${results.length} players)`);
+console.log(`elapsed: ${elapsedMs} ms (${symbolResults.length} players)`);
 for (const r of reports) console.log(`  ${r.id}: ${r.verdict}`);
 if (o.smoke) console.log('SMOKE run: descriptive plumbing check only, not a result.');

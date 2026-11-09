@@ -27,6 +27,22 @@ describe('predictor pre-registered hypotheses (provisional thresholds pinned: ch
     expect(H.P3_STYLE).toBe('aleatorio');
   });
 
+  it('response-target constants (provisional, author chose P4_MIN_EVAL_STEPS)', () => {
+    expect({ P4_MIN_EVAL_STEPS: H.P4_MIN_EVAL_STEPS, P4_FROM_STEP_RESPONSE: H.P4_FROM_STEP_RESPONSE }).toEqual({
+      P4_MIN_EVAL_STEPS: 50,
+      P4_FROM_STEP_RESPONSE: 200,
+    });
+  });
+
+  it('texts speak of the response target', () => {
+    const t = (id: string) => H.PREDITOR_HYPOTHESES.find((x) => x.id === id)!.criterion;
+    expect(t('P1')).toMatch(/A_ctx/);
+    expect(t('P1')).toContain(' B');
+    expect(t('P3')).toMatch(/A_ctx/);
+    expect(t('P4')).toMatch(/passo 200/);
+    expect(t('P6')).toMatch(/3\/9/);
+  });
+
   it('every style named by a hypothesis exists in STYLE_IDS', () => {
     for (const s of [...H.P1_STYLES, H.P3_STYLE]) expect(STYLE_IDS).toContain(s);
   });
