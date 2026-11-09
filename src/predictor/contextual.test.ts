@@ -115,6 +115,31 @@ describe('createContextNgram', () => {
     expect(top(build(0.5))).toBe('heavy');
   });
 
+  it('unseen context falls back to the global most frequent class (valid distribution)', () => {
+    const p = createContextNgram();
+    p.startRun();
+    for (let i = 0; i < 5; i++) p.observe('near|neutral', 'heavy');
+    p.observe('near|neutral', 'light');
+    p.observe('far|neutral', 'light');
+    const d = p.predict('mid|recovering');
+    expect(top(d)).toBe('heavy');
+    valid(d);
+  });
+
+  it('seen context with unseen class history still gets mass from the global level', () => {
+    const p = createContextNgram({ maxOrder: 2 });
+    p.startRun();
+    for (let i = 0; i < 10; i++) p.observe('Y', 'dodge');
+    p.startRun();
+    p.observe('X', 'light');
+    p.startRun();
+    p.observe('X', 'block'); // history [block]: no k=1 table for X
+    const d = p.predict('X');
+    // Without a global level dodge would get at most (1/2)*(1/9); with it, far more than uniform.
+    expect(d['dodge']!).toBeGreaterThan(1 / RESPONSE_CLASSES.length);
+    valid(d);
+  });
+
   it('ignores symbols outside RESPONSE_CLASSES', () => {
     const p = createContextNgram();
     const before = p.predict('c');

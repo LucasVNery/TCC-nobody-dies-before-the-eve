@@ -103,6 +103,8 @@ export function createClassRepeatLast(): ContextPredictor {
 }
 
 const SEP = '\u0001';
+/** Context-free level (no context, no history); cannot collide with keyOf keys, which start with a digit. */
+const GLOBAL_KEY = 'g';
 
 /** PPM-C (escape C, no exclusion, per-context decay before increment) keyed by context + last k classes. */
 export function createContextNgram(options: Partial<NgramOptions> = {}): ContextPredictor {
@@ -120,8 +122,9 @@ export function createContextNgram(options: Partial<NgramOptions> = {}): Context
       const top = Math.min(maxOrder, history.length);
       let dist = new Map<string, number>();
       for (const s of RESPONSE_CLASSES) dist.set(s, 1 / RESPONSE_CLASSES.length);
-      for (let k = 0; k <= top; k++) {
-        const t = tables.get(keyOf(ctx, k));
+      // Blend order: uniform -> global (context-free) -> ctx k=0 -> ... -> ctx k=top.
+      for (let k = -1; k <= top; k++) {
+        const t = tables.get(k < 0 ? GLOBAL_KEY : keyOf(ctx, k));
         if (!t) continue;
         let n = 0;
         for (const c of t.values()) n += c;
@@ -140,8 +143,8 @@ export function createContextNgram(options: Partial<NgramOptions> = {}): Context
     observe(ctx, cls) {
       if (!KNOWN.has(cls)) return;
       const top = Math.min(maxOrder, history.length);
-      for (let k = 0; k <= top; k++) {
-        const key = keyOf(ctx, k);
+      for (let k = -1; k <= top; k++) {
+        const key = k < 0 ? GLOBAL_KEY : keyOf(ctx, k);
         let t = tables.get(key);
         if (!t) { t = new Map(); tables.set(key, t); }
         if (decay !== 1) for (const [s, c] of t) t.set(s, c * decay);
