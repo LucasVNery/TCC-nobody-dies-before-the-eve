@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { evaluatePlayer, meanOf } from './prequential';
+import { evaluatePlayer, evaluateResponses, meanOf } from './prequential';
+import type { ContextPredictor } from './contextual';
+import { RESPONSE_CLASSES, type ResponseDecision } from './response';
 import { createNgram } from './ngram';
 import { ALPHABET, type Decision } from './symbols';
 import type { Predictor } from './types';
@@ -60,5 +62,36 @@ describe('evaluatePlayer', () => {
 describe('meanOf', () => {
   it('returns 0 for empty', () => {
     expect(meanOf([], (s) => s.brier)).toBe(0);
+  });
+});
+
+describe('evaluateResponses', () => {
+  const rd = (runIdx: number, i: number, cls: ResponseDecision['cls']): ResponseDecision => ({
+    runIdx, encIdx: 0, tMs: i * 100, cls, ctx: `c${i}`,
+  });
+  const uni = () => Object.fromEntries(RESPONSE_CLASSES.map((s) => [s, 1 / RESPONSE_CLASSES.length]));
+
+  it('predict before observe, startRun on run change, runStep restarts', () => {
+    const log: string[] = [];
+    const make = (): ContextPredictor => ({
+      startRun: () => log.push('start'),
+      predict: (c) => { log.push(`predict:${c}`); return uni(); },
+      observe: (c, k) => log.push(`observe:${c}:${k}`),
+    });
+    const out = evaluateResponses([rd(0, 0, 'light'), rd(0, 1, 'dodge'), rd(1, 2, 'block')], make);
+    expect(log).toEqual([
+      'predict:c0', 'observe:c0:light',
+      'predict:c1', 'observe:c1:dodge',
+      'start', 'predict:c2', 'observe:c2:block',
+    ]);
+    expect(out.map((s) => s.runStep)).toEqual([0, 1, 0]);
+    expect(out.map((s) => s.step)).toEqual([0, 1, 2]);
+    // uniform: ties break by RESPONSE_CLASSES order, so 'light' (first) is top1
+    expect(out[0]!.top1Hit).toBe(true);
+    expect(out[1]!.top1Hit).toBe(false);
+  });
+
+  it('empty list gives []', () => {
+    expect(evaluateResponses([], () => ({ startRun() {}, predict: () => uni(), observe() {} }))).toEqual([]);
   });
 });
