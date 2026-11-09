@@ -89,7 +89,7 @@ Agentes sintéticos contra três chefes: **C0** sem previsão (parâmetros atuai
 
 ## 8. Decomposição em sub-projetos e ordem (recomendação)
 
-1. **5b-1 Preditor + avaliação offline** (seções 4–5): biblioteca pura em `src/predictor/`, harness e pré-registro. Não toca o jogo. Entrega a curva acurácia × jogo (P2) e a calibração (P4). *Começar por aqui.* **Implementado em 2026-11-08 no branch `preditor-5b1` (872500d), só smoke; a execução completa espera as decisões da seção 11.**
+1. **5b-1 Preditor + avaliação offline** (seções 4–5): biblioteca pura em `src/predictor/`, harness e pré-registro. Não toca o jogo. Entrega a curva acurácia × jogo (P2) e a calibração (P4). *Começar por aqui.* **Implementado em 2026-11-08 no branch `preditor-5b1` (872500d), só smoke; a execução completa espera as decisões da seção 11.** **Atualização 2026-11-09 (5b-1b, branch `preditor-5b1`):** decisões da seção 11 tomadas e registradas na seção 12; alvo de resposta com contexto, comparador A_ctx e relatório por alvo implementados; smoke executado (P3' do alvo primário passou); execução completa ainda não realizada.
 2. **5b-2 Persistência e HUD de previsão**: modelo persistido com o perfil e painel com acurácia acumulada, confiança e curva de calibração (M16 do documento técnico).
 3. **6a Chefe consome a previsão** (seção 6) com `W`, sem o portão `facedBoss` e sem a entrada em 3 runs; evento `boss.prediction`; `GAME_VERSION` sobe.
 4. **6b Validação por ablação** (seção 7).
@@ -117,10 +117,34 @@ Revisão final (2026-11-08). Nenhum vazamento encontrado; prequencial confere. O
 - **O controle negativo P3 falhou no smoke** (aleatório: N-grama acima da linha A por 0,104 após corrigir o cancelamento; antes 0,159; limite 0,03). Diagnóstico: o *agente* aleatório escolhe de forma independente, mas o *fluxo de símbolos* tem estrutura do jogo (faixa de distância e fase do inimigo vêm do estado do jogo; defesas são desfechos cronometrados pelo ataque inimigo). A linha A (mais frequente) é o comparador errado para esse fluxo. Num fluxo só de classe e sem cancelamentos, P3 passou (mediana −0,031) e o repetitivo deixou de passar em P1: P1 e P3 medem o mesmo artefato.
 - **Corrigido (872500d):** `player.cancel` com `by:'attack'` não é decisão (spec §4); P5 com tolerância `cd < -EPS`; curva por ordinal de run com evidência; texto de P3 cita a estrutura do jogo.
 - **Decisões do autor (nada disso foi alterado no código):**
-  1. **Alvo e baseline (C2):** (a) P3' em fluxo só de classe, sem cancelamentos, e/ou (b) linha A condicionada ao contexto (A_ctx = classe mais frequente dada faixa e fase no momento da decisão), com o N-grama condicionado ao mesmo contexto. Conforme §6, o alvo do chefe é a *classe de resposta* com faixa e fase como contexto conhecido, não parte do símbolo previsto. Registrar como emenda ao pré-registro citando este diagnóstico; manter as linhas P1/P3 atuais como secundárias.
-  2. **Cancelamentos por `move`/`dash`:** continuam contando como decisão; decidir se fazem parte do alvo.
-  3. **`player.defense` é desfecho, não tentativa** (só dispara em esquiva/bloqueio bem-sucedidos): declarar na tese ou contar `player.dodge` como a decisão de esquiva.
-  4. **P4:** ECE sobre todos os passos de jogadores com >= 200 decisões (como está) ou só a partir do passo 200.
-  5. **P1:** decidir contra a linha A apenas (como está) ou contra A e B (§5 diz as duas; B tem acerto ~0 porque quase não há repetição consecutiva).
-  6. Métricas do §5 ainda não implementadas: decomposição de Brier, entropia condicional por estilo e entropia da distribuição; `decay = 0,9` é valor não calibrado.
-  7. Limiares provisórios da §9.
+  1. **[DECIDIDO 2026-11-09, ver §12] Alvo e baseline (C2):** (a) P3' em fluxo só de classe, sem cancelamentos, e/ou (b) linha A condicionada ao contexto (A_ctx = classe mais frequente dada faixa e fase no momento da decisão), com o N-grama condicionado ao mesmo contexto. Conforme §6, o alvo do chefe é a *classe de resposta* com faixa e fase como contexto conhecido, não parte do símbolo previsto. Registrar como emenda ao pré-registro citando este diagnóstico; manter as linhas P1/P3 atuais como secundárias.
+  2. **[DECIDIDO 2026-11-09, ver §12] Cancelamentos por `move`/`dash`:** continuam contando como decisão; decidir se fazem parte do alvo.
+  3. **[DECIDIDO 2026-11-09, ver §12] `player.defense` é desfecho, não tentativa** (só dispara em esquiva/bloqueio bem-sucedidos): declarar na tese ou contar `player.dodge` como a decisão de esquiva.
+  4. **[DECIDIDO 2026-11-09, ver §12] P4:** ECE sobre todos os passos de jogadores com >= 200 decisões (como está) ou só a partir do passo 200.
+  5. **[DECIDIDO 2026-11-09, ver §12] P1:** decidir contra a linha A apenas (como está) ou contra A e B (§5 diz as duas; B tem acerto ~0 porque quase não há repetição consecutiva).
+  6. **[PENDENTE]** Métricas do §5 ainda não implementadas: decomposição de Brier, entropia condicional por estilo e entropia da distribuição; `decay = 0,9` é valor não calibrado.
+  7. **[PENDENTE]** Limiares provisórios da §9.
+
+## 12. Emenda ao pré-registro (2026-11-09)
+
+Escrita antes de qualquer execução completa. Não apaga o §5 nem o §11: acrescenta o alvo primário e corrige o comparador; o alvo de símbolo do 5b-1 continua, como secundário.
+
+**Diagnóstico (do §11).** O controle negativo P3 falhou no smoke do 5b-1 (aleatório: N-grama acima da linha A por 0,104; limite 0,03). O agente aleatório escolhe de forma independente, mas o fluxo de símbolos carrega estrutura do jogo (faixa de distância e fase do inimigo vêm do estado do jogo; defesas são desfechos cronometrados pelo ataque inimigo). A linha A (mais frequente, sem contexto) é o comparador errado para esse fluxo, e P1 e P3 passaram a medir o mesmo artefato.
+
+**Decisões do autor (2026-11-09).**
+1. **Alvo primário = classe de resposta do jogador**; faixa de distância e fase do inimigo são **contexto conhecido** no momento da decisão, não parte do que se prevê. O comparador de controle é a **linha A condicionada ao contexto** (`A_ctx` = classe mais frequente dada a faixa e a fase). Os P1/P3 antigos (alvo símbolo) ficam como **secundários**.
+2. **Cancelamentos por `move`/`dash` ficam fora do alvo** (`by:'attack'` já estava fora, §4). Não existe classe `cancel` no alvo de resposta.
+3. **Esquiva é tentativa; bloqueio, aparo e recuo são desfecho.** Conta-se `player.dodge` como a decisão de esquiva e ignora-se `player.defense{label:'dodge'}` (desfecho da mesma esquiva). `block`, `parry` e `retreat` só existem como `player.defense` (só dispara em desfecho bem-sucedido); isso é uma **limitação declarada**: esses três são registrados apenas quando dão certo.
+4. **P4**: o ECE é calculado só sobre os passos com `step >= 200` (`P4_FROM_STEP_RESPONSE`).
+5. **P1**: o N-grama condicionado precisa superar **A_ctx e B juntas**, com margem 0,05 contra as duas (mediana das réplicas), em pelo menos 3 dos 4 estilos de P1.
+6. **Execução completa só depois de o P3' passar no smoke.** Se o P3' do alvo primário falhar no smoke, **a execução para e reporta**: não se ajusta modelo, limiar nem alvo para fazê-lo passar. Os limiares seguem provisórios (§9).
+
+**Definição do alvo e dos comparadores.**
+- Alvo primário: classe de resposta (9 classes) dado o contexto conhecido (faixa de distância, fase do inimigo). Acaso do top-3: 3/9.
+- Preditor principal: N-grama de contexto, com e sem decaimento (0,9, valor não calibrado). Ele tem um **nível sem contexto**: a cadeia de recuo é uniforme, depois global (sem contexto), depois as ordens com contexto. Assim, com pouco dado o modelo cai para a distribuição global em vez de uma contagem vazia.
+- Comparadores: `A_ctx` (classe mais frequente dado o contexto), A global (classe mais frequente sem contexto) e B (repete a última classe).
+- Avaliação prequencial como no §5 (prever, pontuar, depois observar). O relatório tem duas seções, primário e secundário, cada uma com P1–P6, o aleatório em sub-seção própria e a curva por run.
+
+**Escolha provisória do controlador.** `P4_MIN_EVAL_STEPS = 50`: no alvo de resposta, P4 só inclui jogadores com pelo menos `P4_MIN_DECISIONS + 50 = 250` decisões, para o ECE ter ao menos 50 passos após o passo 200. Não vem da spec nem do autor; é provisória e deve ser confirmada.
+
+**Resultado do smoke de 2026-11-09 (descritivo, não é resultado).** P3' do alvo primário passou (aleatório: −0,021; limite 0,03), então a regra da decisão 6 permite a execução completa. No mesmo smoke, P1' do alvo primário foi refutada (1 de 4 estilos), o que é só um sinal de 3 jogadores por estilo.
