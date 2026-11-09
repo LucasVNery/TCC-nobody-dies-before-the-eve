@@ -79,6 +79,26 @@ describe('buildReport', () => {
     expect(s).not.toContain('top-1 A_ctx');
   });
 
+  it('renders each target own criterion texts', () => {
+    const [p, s] = sections();
+    const crit = (sec: string) =>
+      sec
+        .split('\n')
+        .filter((l) => /^\| P[1-6] \|/.test(l))
+        .join('\n');
+    for (const phrase of ['A_ctx', 'passo 200', 'acaso 3/9 ']) {
+      expect(crit(p)).toContain(phrase);
+      expect(crit(s)).not.toContain(phrase);
+    }
+    expect(crit(s)).toContain('linha A');
+    expect(crit(s)).toContain('3/90');
+  });
+
+  it('states the P4_MIN_EVAL_STEPS provenance as the controller choice', () => {
+    expect(md).toContain('escolha do controlador');
+    expect(md).not.toContain('propostos na spec');
+  });
+
   it('carries meta and the smoke warning; a run without steps shows a dash', () => {
     expect(md).toContain('4242');
     expect(md).toContain('0.0.8');

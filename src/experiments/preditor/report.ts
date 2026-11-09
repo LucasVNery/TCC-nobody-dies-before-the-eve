@@ -7,7 +7,7 @@ import { meanOf, type StepScore } from '../../predictor/prequential';
 import { expectedCalibrationError, reliabilityBins } from '../../predictor/scoring';
 import { STYLE_IDS, type StyleId } from '../v0/styles';
 import type { EvalTarget, HypothesisReport, PlayerResult } from './evaluate';
-import { P3_STYLE, PREDITOR_HYPOTHESES } from './hypotheses';
+import { P3_STYLE, PREDITOR_HYPOTHESES, PREDITOR_HYPOTHESES_SIMBOLO } from './hypotheses';
 
 export interface PreditorReportMeta {
   seed: number;
@@ -207,7 +207,7 @@ function targetSection(
   }
   L.push('| Id | Pergunta | Critério | Veredito | Detalhe |');
   L.push('|---|---|---|---|---|');
-  for (const h of PREDITOR_HYPOTHESES) {
+  for (const h of lay.target === 'resposta' ? PREDITOR_HYPOTHESES : PREDITOR_HYPOTHESES_SIMBOLO) {
     const r = reports.find((x) => x.id === h.id);
     const verdict = r ? `**${r.verdict}**` : 'ausente';
     const detail = r ? r.detail : DASH;
@@ -248,7 +248,7 @@ export function buildReport(
   L.push('## Limitações conhecidas');
   L.push('');
   L.push('- Agentes sintéticos **estacionários e sem aprendizado**: validade entre agentes não é validade em humanos.');
-  L.push('- Limiares de P1–P6 e `P4_MIN_EVAL_STEPS` são **provisórios** (propostos na spec, a confirmar pelo autor).');
+  L.push('- Limiares de P1–P6 e `P4_MIN_EVAL_STEPS` são **provisórios**; `P4_MIN_EVAL_STEPS` foi escolha do controlador na revisão do 5b-1b (nem da spec nem do autor), em aberto para o autor.');
   L.push('- Esquiva é registrada como tentativa; bloqueio, aparo e recuo só existem como desfecho (`player.defense`).');
   L.push('');
 

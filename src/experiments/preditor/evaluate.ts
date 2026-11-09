@@ -20,6 +20,7 @@ import {
   createGlobalMostFrequent,
   type ContextPredictorFactory,
 } from '../../predictor/contextual';
+import { RESPONSE_CLASSES } from '../../predictor/response';
 import { createNgram, DEFAULT_NGRAM } from '../../predictor/ngram';
 import { meanOf, type StepScore } from '../../predictor/prequential';
 import { expectedCalibrationError } from '../../predictor/scoring';
@@ -119,7 +120,7 @@ const TARGET_SPECS: Record<EvalTarget, TargetSpec> = {
     b: 'baselineB',
     decay: 'ngramCtxDecay',
     p4FromStep: P4_FROM_STEP_RESPONSE,
-    chance: 3 / 9,
+    chance: 3 / RESPONSE_CLASSES.length,
   },
 };
 
