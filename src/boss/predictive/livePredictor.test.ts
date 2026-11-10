@@ -65,6 +65,17 @@ describe('LivePredictor', () => {
     expect(a.predict('far|telegraph')).toEqual(b.predict('far|telegraph'));
   });
 
+  it('applyAll sorts a shuffled history (cloud merged with local) into log order', () => {
+    const evs: LoggedEvent[] = [session()];
+    for (let i = 0; i < 8; i++) evs.push(dodge(), action('light'));
+    const shuffled = [...evs].sort((a, b) => ((a.seq as number) * 7919) % 13 - ((b.seq as number) * 7919) % 13);
+    const a = make();
+    a.applyAll(shuffled);
+    const b = make();
+    for (const e of evs) b.apply(e);
+    expect(a.predict(CTX)).toEqual(b.predict(CTX));
+  });
+
   it('a new run index restarts the model run history', () => {
     const evs = [
       session(),

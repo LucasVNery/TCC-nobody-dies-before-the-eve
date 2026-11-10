@@ -4,6 +4,7 @@
 import { createContextNgram, type ContextPredictor } from '../../predictor/contextual';
 import { RESPONSE_CLASSES, ResponseTracker, type ResponseClass, type ResponseContext } from '../../predictor/response';
 import { top1 } from '../../predictor/types';
+import { orderEvents } from '../../telemetry/replay';
 import type { LoggedEvent } from '../../telemetry/schema';
 
 export interface LivePrediction {
@@ -28,10 +29,12 @@ export class LivePredictor {
     this.tracker = new ResponseTracker(opts.playerId);
   }
 
+  /** History feed (local store merged with the cloud may be out of order): sorted like the offline evaluation. */
   applyAll(events: readonly LoggedEvent[]): void {
-    for (const e of events) this.apply(e);
+    for (const e of orderEvents(events)) this.apply(e);
   }
 
+  /** Live feed: events must arrive in log order. */
   apply(e: LoggedEvent): void {
     if (e.player_id !== this.playerId) return;
     if (e.type === 'session.start') {
@@ -42,7 +45,7 @@ export class LivePredictor {
     const d = this.tracker.push(e);
     if (d === null) return;
     if (d.runIdx !== this.runIdx) {
-      this.model.startRun();
+      if (this.runIdx !== null) this.model.startRun(); // same as the offline evaluator: not before the first decision
       this.runIdx = d.runIdx;
     }
     this.model.observe(d.ctx, d.cls);
