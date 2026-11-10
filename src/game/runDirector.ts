@@ -11,6 +11,9 @@ import { advanceMult, dashCooldownMs } from '../boss/responses';
 import { BossBrain } from '../boss/bossBrain';
 import { wisdomTier, enemyTypeOf } from '../enemy/wisdom';
 import type { EnemyVariant } from '../combat/archerDefs';
+import { PredictiveBrain } from '../boss/predictive/predictiveBrain';
+import { clampW } from '../boss/predictive/curves';
+import type { LivePredictor } from '../boss/predictive/livePredictor';
 
 /** Player start position of every run (center of the arena). */
 export const PLAYER_START: Vec2 = {
@@ -76,7 +79,16 @@ export interface RunDirectorOptions {
    * Absent: the enemy is never switched (the 0.0.7/0.0.8 behaviour, log bit-identical).
    */
   archer?: { chance: number };
+  /**
+   * Predictive boss layer (6a), only used with `planBoss`. At each boss room entry `wisdom` is read once, clamped to
+   * [0,1] (NaN -> 0) and frozen for the fight; a PredictiveBrain with its own PRNG (runSeed ^ PREDICTIVE_SEED_SALT)
+   * queries `predictor` and hands advice to the boss. Absent: no layer, log identical.
+   */
+  predictive?: { predictor: Pick<LivePredictor, 'predict'>; wisdom: () => number };
 }
+
+/** Salt of the predictive-boss PRNG seed (runSeed ^ salt), apart from the boss's 0xb055 stream (spec 6a §12.3). */
+export const PREDICTIVE_SEED_SALT = 0x6a6a;
 
 /** Salt of the archer-mix PRNG seed (runSeed ^ salt), kept apart from the items/enemy/boss salts. */
 export const ARCHER_SEED_SALT = 0xa4c4e2;
@@ -207,6 +219,9 @@ export class RunDirector {
     this.archerPrng = createPrng((seed ^ ARCHER_SEED_SALT) >>> 0);
     this.bossRoom = false;
     encounter.boss = null;
+    // The boss room (if any) ended: drop the predictive layer and its advice (the respawn already cleared boss mode).
+    encounter.predictiveBoss = null;
+    encounter.assaltante.setBossAdvice(null);
     this._roomIdx = 0;
     this._encIdx = 0;
     this.runElapsedMs = 0;
@@ -351,6 +366,18 @@ export class RunDirector {
         });
       },
     });
+    const predictive = this.opts.predictive;
+    if (predictive) {
+      // W is read once here and frozen for the whole fight, like the habit levels.
+      const w = clampW(predictive.wisdom());
+      encounter.predictiveBoss = new PredictiveBrain({
+        predictor: predictive.predictor,
+        w,
+        prng: createPrng((this.runSeed ^ PREDICTIVE_SEED_SALT) >>> 0),
+        setAdvice: (advice) => assaltante.setBossAdvice(advice),
+        emit: (payload) => this.bus.emit('boss.prediction', payload),
+      });
+    }
   }
 
   /** The boss died (the player did not, same tick): the run ends as a victory. */

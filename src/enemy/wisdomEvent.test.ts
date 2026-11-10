@@ -157,10 +157,10 @@ describe('HUD enemy wisdom line', () => {
   });
 });
 
-describe('version 0.0.8', () => {
-  it('bumps the game and config versions', () => {
-    expect(GAME_VERSION).toBe('0.0.8');
-    expect(CONFIG_VERSION).toBe('0.0.8-c1');
+describe('versions since 0.0.8', () => {
+  it('bumps the game and config versions (0.0.8 for enemy wisdom, 0.0.9 for the predictive boss)', () => {
+    expect(GAME_VERSION).toBe('0.0.9');
+    expect(CONFIG_VERSION).toBe('0.0.9-c1');
   });
 
   it('session.start carries the wisdom tiers and the pressure config', () => {

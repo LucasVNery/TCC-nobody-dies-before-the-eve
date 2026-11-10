@@ -11,6 +11,7 @@ import { HabitEvidence } from '../boss/habitEvidence';
 import { planBoss } from '../boss/bossPlanner';
 import type { BossConfig } from '../boss/bossConfig';
 import { computeWisdom } from '../enemy/wisdom';
+import { LivePredictor } from '../boss/predictive/livePredictor';
 
 export interface TelemetryStackOptions {
   /** The live profile — freshly rebuilt from the stored log on load. */
@@ -33,6 +34,13 @@ export interface TelemetryStackOptions {
    * (own PRNG from the run seed, see RunDirectorOptions.archer). Absent or chance 0: never the Archer, log identical.
    */
   enemies?: { wisdom?: { source: 'profile' } | { fixed: number }; archer?: { chance: number } };
+  /**
+   * Opt-in predictive boss (6a); only takes effect with `boss`. A LivePredictor is rebuilt from `history` (current
+   * game version only) and trained on the live log; at each boss room entry the RunDirector reads W once (`'profile'`,
+   * the default: computeWisdom of the live profile; or a fixed number), clamps and freezes it for the fight.
+   * Independent of `enemies.wisdom`. Absent: no layer, no boss.prediction, log identical.
+   */
+  predictiveBoss?: { wisdom?: 'profile' | number };
 }
 
 export interface TelemetryStack {
@@ -43,6 +51,8 @@ export interface TelemetryStack {
   director: RunDirector;
   /** Habit evidence behind the boss plan; null when the boss room is off. */
   evidence: HabitEvidence | null;
+  /** Live response predictor of the predictive boss; null unless both `boss` and `predictiveBoss` are set. */
+  predictor: LivePredictor | null;
   /** One fixed simulation step: advance telemetry time, then the game. */
   step(stepMs: number): void;
   /**
@@ -80,6 +90,18 @@ export function createTelemetryStack(opts: TelemetryStackOptions): TelemetryStac
     const live = evidence;
     recorder.subscribe((e) => live.apply(e));
   }
+  let predictor: LivePredictor | null = null;
+  let predictiveWisdom: (() => number) | null = null;
+  if (boss && opts.predictiveBoss) {
+    const model = new LivePredictor({ playerId: opts.playerId, gameVersion: GAME_VERSION });
+    model.applyAll(opts.history ?? []);
+    // Same as the evidence: subscribed before session.start, so the predictor learns the session's version from it.
+    recorder.subscribe((e) => model.apply(e));
+    predictor = model;
+    const w = opts.predictiveBoss.wisdom ?? 'profile';
+    // The RunDirector clamps (NaN -> 0) once at boss room entry.
+    predictiveWisdom = w === 'profile' ? () => computeWisdom(opts.accumulator) : () => w;
+  }
   const wisdomOpt = opts.enemies?.wisdom;
   let wisdom: (() => number) | undefined;
   if (wisdomOpt) {
@@ -104,6 +126,7 @@ export function createTelemetryStack(opts: TelemetryStackOptions): TelemetryStac
           bossConfig: boss.config,
         }
       : {}),
+    ...(predictor && predictiveWisdom ? { predictive: { predictor, wisdom: predictiveWisdom } } : {}),
     ...(wisdom ? { wisdom } : {}),
     ...(opts.enemies?.archer ? { archer: { chance: opts.enemies.archer.chance } } : {}),
   });
@@ -130,6 +153,7 @@ export function createTelemetryStack(opts: TelemetryStackOptions): TelemetryStac
     encounter,
     director,
     evidence,
+    predictor,
     step(stepMs: number) {
       // Hit-stop: a frozen step advances nothing (log time, opportunities,
       // stamina, input-buffer clock, enemy, player).

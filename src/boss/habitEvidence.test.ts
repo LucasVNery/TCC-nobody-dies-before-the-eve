@@ -4,7 +4,7 @@ import { LogBuilder } from './testing/logBuilder';
 import { DODGE } from '../combat/actionDefs';
 import { BOSS_CONFIG } from './bossConfig';
 
-const V = '0.0.8'; // must equal GAME_VERSION (bumped for enemy wisdom)
+const V = '0.0.9'; // must equal GAME_VERSION (bumped for the predictive boss)
 const make = (playerId = 'p1') => new HabitEvidence({ playerId, gameVersion: V });
 const END = DODGE.durationMs + DODGE.cooldownMs; // earliest next dash after one at t
 

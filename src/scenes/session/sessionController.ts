@@ -149,6 +149,8 @@ export class SessionController {
       // The game plays the wisdom-tuned enemy and mixes in the Archer (0.0.8); the agents/V0 build their own stacks
       // without either.
       enemies: { wisdom: { source: 'profile' }, archer: { chance: ARCHER_SPAWN_CHANCE } },
+      // The game plays the predictive boss (0.0.9, W from the profile); the agents/V0 do not.
+      predictiveBoss: {},
     });
     opts.onStackReady?.(this._stack, boot.history);
 

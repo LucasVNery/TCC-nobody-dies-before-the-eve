@@ -14,13 +14,13 @@ export const SCHEMA_VERSION = 2 as const;
  * Bump whenever gameplay/balance changes make older logs non-comparable
  * (hp, damage, timings, hitbox geometry). Written into every session.start.
  */
-export const GAME_VERSION = '0.0.8';
+export const GAME_VERSION = '0.0.9';
 
 /**
  * Configuration revision, written into every session.start next to windows_ms and enemy_config
- * (0.0.8-c1: enemy wisdom — WISDOM_TIERS and PRESSURE_CONFIG).
+ * (0.0.8-c1: enemy wisdom — WISDOM_TIERS and PRESSURE_CONFIG; 0.0.9-c1: predictive boss — PREDICTIVE curves).
  */
-export const CONFIG_VERSION = '0.0.8-c1';
+export const CONFIG_VERSION = '0.0.9-c1';
 
 /** Enemy wisdom configuration in force (tier thresholds and the pressure curve), logged in session.start. */
 export interface EnemyConfig {
