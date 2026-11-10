@@ -23,7 +23,7 @@ describe('planBoss', () => {
   it('gate closed: all zero, no records, even with valid habits', () => {
     const p = planBoss(fake(false, seq(5, dodgeQ)), conf);
     expect(p.gateOpen).toBe(false);
-    expect(p.levels).toEqual({ far: 0, passive_defense: 0, dodge_abuse: 0, reflex_dash: 0 });
+    expect(p.levels).toEqual({ far: 0, passive_defense: 0, dodge_abuse: 0, retreat_only: 0, reflex_dash: 0 });
     expect(p.records).toEqual([]);
   });
 
@@ -64,7 +64,7 @@ describe('planBoss', () => {
   it('no valid habit: all zero, no records', () => {
     const p = planBoss(fake(true, seq(5, (i) => tally(i, i === 1 ? farQ : {}))), conf);
     expect(p.gateOpen).toBe(true);
-    expect(p.levels).toEqual({ far: 0, passive_defense: 0, dodge_abuse: 0, reflex_dash: 0 });
+    expect(p.levels).toEqual({ far: 0, passive_defense: 0, dodge_abuse: 0, retreat_only: 0, reflex_dash: 0 });
     expect(p.records).toEqual([]);
   });
 });

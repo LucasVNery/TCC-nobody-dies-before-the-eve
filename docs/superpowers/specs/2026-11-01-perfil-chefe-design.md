@@ -114,3 +114,11 @@ Os agentes sintéticos da V0.1 viram o teste do sistema: cada estilo deve produz
 - A definição exata do vício de tempo (por exemplo, intervalo entre o fim do cooldown e o próximo dash, sem telegraph ativo).
 - Como o chefe "encontra" a janela de defesa passiva na behavior tree.
 - A estrutura do detector e dos eventos de rastreabilidade no log.
+
+## Emenda 2026-11-10: o recuo é o rótulo padrão
+
+Decisão do autor. `retreat` é o rótulo que o jogo gera quando a janela de esquiva fecha sem defesa e sem acerto, e passa a ser o padrão de quem não defende de fato. Consequências no código (`src/boss/habits.ts`):
+
+- `dodge_abuse` e `passive_defense` calculam a parcela sobre `dodge + block + parry`, **sem** o recuo; a evidência mínima (`minLabels`) conta só essas defesas reais.
+- Novo hábito `retreat_only`: por run, com `dodge + block + parry + retreat >= minLabels`, qualifica se as defesas reais somam menos que `minLabels` **e** o recuo é maioria. Usa a confiança de `defensive_repertoire`. Resposta: o chefe avança mais rápido (mesmo multiplicador de avanço do hábito `far`; o maior dos níveis vale).
+- No agente sintético evasivo (seed 4242) isso muda o resultado: deixa de produzir `dodge_abuse` e passa a produzir `far` e `retreat_only`; a resposta do tempo de recarga do dash fica coberta só pelos testes unitários.

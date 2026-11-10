@@ -316,7 +316,7 @@ export class RunDirector {
     const dodgeLevel = Math.max(levels.dodge_abuse, levels.reflex_dash);
     const applied = {
       dash_cooldown_ms: dashCooldownMs(dodgeLevel, cfg),
-      advance_mult: Math.max(advanceMult(levels.far, cfg), advanceMult(dodgeLevel, cfg)),
+      advance_mult: Math.max(advanceMult(levels.far, cfg), advanceMult(levels.retreat_only, cfg), advanceMult(dodgeLevel, cfg)),
     };
     this.bossRoom = true;
     this._enemyWisdom = null; // the boss is not wisdom-tuned

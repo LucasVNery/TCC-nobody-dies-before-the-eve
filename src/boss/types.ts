@@ -1,6 +1,6 @@
 // Shared types for the profile-driven boss.
 
-export type HabitId = 'far' | 'passive_defense' | 'dodge_abuse' | 'reflex_dash';
+export type HabitId = 'far' | 'passive_defense' | 'dodge_abuse' | 'retreat_only' | 'reflex_dash';
 
 /** Response level per habit, each in 0..1. */
 export type HabitLevels = Record<HabitId, number>;

@@ -4,8 +4,8 @@ import type { HabitEvidence } from './habitEvidence';
 import { evaluateHabits, type ConfidenceSource } from './habits';
 import type { BossPlan, HabitId } from './types';
 
-const zeroLevels = (): BossPlan['levels'] => ({ far: 0, passive_defense: 0, dodge_abuse: 0, reflex_dash: 0 });
-const ORDER: readonly HabitId[] = ['far', 'passive_defense', 'dodge_abuse', 'reflex_dash'];
+const zeroLevels = (): BossPlan['levels'] => ({ far: 0, passive_defense: 0, dodge_abuse: 0, retreat_only: 0, reflex_dash: 0 });
+const ORDER: readonly HabitId[] = ['far', 'passive_defense', 'dodge_abuse', 'retreat_only', 'reflex_dash'];
 
 export function planBoss(
   evidence: Pick<HabitEvidence, 'facedBoss' | 'runs'>,

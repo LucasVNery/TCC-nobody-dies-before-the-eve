@@ -19,7 +19,7 @@ const WATCHED = [
   'profile.snapshot', 'player.death', 'enemy.death', 'boss.adapt', 'boss.barrage', 'enemy.attack_start',
 ] as const;
 
-const ZERO: HabitLevels = { far: 0, passive_defense: 0, dodge_abuse: 0, reflex_dash: 0 };
+const ZERO: HabitLevels = { far: 0, passive_defense: 0, dodge_abuse: 0, retreat_only: 0, reflex_dash: 0 };
 
 function record(habit: BossAdaptRecord['habit'], level: number, active = true): BossAdaptRecord {
   return { habit, level, runs_qualifying: 3, runs_window: 5, confidence: 0.8, active };

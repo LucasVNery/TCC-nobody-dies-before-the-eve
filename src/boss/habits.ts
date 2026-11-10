@@ -21,13 +21,14 @@ export interface HabitState {
 }
 
 type RunStatus = 'no_evidence' | 'qualifies' | 'does_not';
-type DimensionHabit = 'far' | 'passive_defense' | 'dodge_abuse';
+type DimensionHabit = 'far' | 'passive_defense' | 'dodge_abuse' | 'retreat_only';
 
-const HABIT_ORDER: readonly HabitId[] = ['far', 'passive_defense', 'dodge_abuse', 'reflex_dash'];
+const HABIT_ORDER: readonly HabitId[] = ['far', 'passive_defense', 'dodge_abuse', 'retreat_only', 'reflex_dash'];
 const SKILL: Record<DimensionHabit, string> = {
   far: 'distance',
   passive_defense: 'defensive_repertoire',
   dodge_abuse: 'defensive_repertoire',
+  retreat_only: 'defensive_repertoire',
 };
 
 function runStatus(habit: DimensionHabit, r: RunTally, cfg: BossConfig): RunStatus {
@@ -35,9 +36,15 @@ function runStatus(habit: DimensionHabit, r: RunTally, cfg: BossConfig): RunStat
     if (r.nearDen < cfg.minNearSeconds) return 'no_evidence';
     return r.nearNum / r.nearDen < cfg.farNearFractionMax ? 'qualifies' : 'does_not';
   }
-  const labels = r.dodge + r.block + r.parry + r.retreat;
-  if (labels < cfg.minLabels) return 'no_evidence';
-  const share = habit === 'dodge_abuse' ? r.dodge / labels : r.block / labels;
+  // Retreat is the default label of a window that closed without a defense. It only counts when the real
+  // defenses (dodge, block, parry) are too few to be relevant: then "retreat_only" qualifies if retreat is the majority.
+  const active = r.dodge + r.block + r.parry;
+  if (habit === 'retreat_only') {
+    if (active + r.retreat < cfg.minLabels) return 'no_evidence';
+    return active < cfg.minLabels && r.retreat > active ? 'qualifies' : 'does_not';
+  }
+  if (active < cfg.minLabels) return 'no_evidence';
+  const share = habit === 'dodge_abuse' ? r.dodge / active : r.block / active;
   const min = habit === 'dodge_abuse' ? cfg.dodgeShareMin : cfg.blockShareMin;
   return share >= min ? 'qualifies' : 'does_not';
 }

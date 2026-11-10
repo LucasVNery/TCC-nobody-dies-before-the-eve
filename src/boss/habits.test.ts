@@ -23,7 +23,7 @@ const dodge = (runs: RunTally[], c: number, cfg = BOSS_CONFIG) =>
 describe('evaluateHabits', () => {
   it('returns one state per HabitId in order', () => {
     const r = evaluateHabits([], conf(1));
-    expect(r.map((h) => h.habit)).toEqual(['far', 'passive_defense', 'dodge_abuse', 'reflex_dash']);
+    expect(r.map((h) => h.habit)).toEqual(['far', 'passive_defense', 'dodge_abuse', 'retreat_only', 'reflex_dash']);
     expect(r.every((h) => !h.valid && h.level === 0)).toBe(true);
   });
 
@@ -142,5 +142,30 @@ describe('evaluateHabits', () => {
     expect(asked).toContain('defensive_repertoire:trait');
     expect(asked.every((a) => a.endsWith(':trait'))).toBe(true);
     expect(new Set(asked)).toEqual(new Set(['distance:trait', 'defensive_repertoire:trait']));
+  });
+});
+
+describe('retreat is the default label (dodge/block shares ignore it)', () => {
+  const tally = (over: Partial<RunTally>): RunTally => ({
+    runIdx: 0, nearNum: 0, nearDen: 0, dodge: 0, block: 0, parry: 0, retreat: 0, reflexDashes: 0, closed: true, ...over,
+  });
+  const runs = (n: number, over: Partial<RunTally>): RunTally[] => Array.from({ length: n }, (_, i) => tally({ ...over, runIdx: i }));
+  const state = (rs: RunTally[], habit: string) => evaluateHabits(rs, conf(1), BOSS_CONFIG).find((h) => h.habit === habit)!;
+
+  it('retreats do not dilute the dodge share', () => {
+    const rs = runs(5, { dodge: 8, retreat: 30 }); // 8/8 of the real defenses are dodges
+    expect(state(rs, 'dodge_abuse').valid).toBe(true);
+    expect(state(rs, 'retreat_only').valid).toBe(false);
+  });
+
+  it('too few real defenses and retreat in the majority qualifies retreat_only, not dodge_abuse', () => {
+    const rs = runs(5, { dodge: 3, retreat: 10 });
+    expect(state(rs, 'retreat_only').valid).toBe(true);
+    expect(state(rs, 'dodge_abuse').valid).toBe(false);
+  });
+
+  it('retreat_only needs enough labels in total and retreat as the majority', () => {
+    expect(state(runs(5, { dodge: 2, retreat: 3 }), 'retreat_only').valid).toBe(false); // 5 < minLabels
+    expect(state(runs(5, { dodge: 6, retreat: 3 }), 'retreat_only').valid).toBe(false); // retreat not the majority
   });
 });
