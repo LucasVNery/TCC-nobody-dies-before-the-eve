@@ -92,3 +92,14 @@ Um leitor externo apontou oito pontos onde teria de adivinhar. Resolvi todos; o 
 6. **D.** Atua no estado livre, antes do padrão começar, com o jogador no alcance e em guarda (o mesmo `playerBlocking` do `BossBrain`). Enquanto espera, o chefe fica parado (não persegue). A espera máxima vale por ataque e reinicia quando o guarda cai ou o golpe sai; não conta para `sincePatternMs`.
 7. **Reconstrução do modelo.** Só com eventos da versão atual (mesmo filtro de `HabitEvidence`). A camada preditiva é independente dos portões de hábito, mas só tem efeito na sala do chefe.
 8. **Escopo da ativação.** O jogo real (`sessionController`) liga a camada, porque o autor quer o chefe preditivo usado direto; os agentes V0, V0.1 e V0.2 ficam sem ela. O V0.3 (se existir) a liga por configuração.
+
+### Resultado da validação sintética (seed 4242)
+
+Medido em `src/boss/predictive/predictiveSystem.test.ts` (stack real, `BOSS_CONFIG_DEMO` após 1 encontro, 8 runs por agente em 4 sessões de 2, W fixo). Lutas com o chefe: `evasivo` 8, `bloqueador` 7, `paciente` 0 (não vence nenhum encontro em 8 runs, como em `bossSystem.test.ts`), então o `paciente` só entra nas invariantes de justiça.
+
+- **(a) Taxa de consultas que agem.** `evasivo`: 544/593 = 0,917 em W=0 e 607/607 = 1,0 em W=1. `bloqueador`: 0/205 = 0 em W=0 e 145/200 = 0,725 em W=1. Cresce com W nos dois, mas o `evasivo` já age quase sempre em W=0: ele arremessa o tempo todo, a previsão `throw` passa de τ(0) = 0,90 e o modo "burro" vem só do erro deliberado, não do limiar.
+- **(b) Erro deliberado.** W=0: 296 das 544 consultas que agiram no `evasivo` (0,54, perto de ε(0) = 0,5); o `bloqueador` não age em W=0. W=1: nenhum, em todos os agentes.
+- **(d) Classe usada = próxima decisão do agente** (`ResponseTracker` sobre o log; acaso 3/9). `evasivo` W=1: 528/600 = 0,88; W=0: 221/538 = 0,41. Fora do teste, `bloqueador` W=1: 7/135 = 0,05 (prevê `light`, mas a próxima decisão costuma ser `block`/`parry` diante do golpe do chefe).
+- **Contramedidas vistas.** Em W=1 só C (inclinação) foi usada (`throw`/`light`/`heavy` previstos); A, B e D aparecem só em W=0 e por erro deliberado (sombra com λ = 0, cadeia sem nenhuma investida encadeada no log, espera de no máximo 400 ms sem amostra de posição parada). As invariantes de cadeia e de espera passam, mas de forma vazia nestes logs; ficam cobertas pelos testes de unidade da Tarefa 4.
+
+Os números são descritivos: agentes sintéticos sem memória, que não aprendem nem reagem à leitura do chefe; o 0,88 do `evasivo` mede sobretudo que ele repete o arremesso, não que o chefe "lê" um jogador.

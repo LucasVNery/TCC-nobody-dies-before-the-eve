@@ -1,85 +1,23 @@
 // Predictive boss (6a) wired through createTelemetryStack, the RunDirector and the log.
-// The V0 agent runner is frozen and cannot pass `predictiveBoss`, so the synthetic playthrough below mirrors its
-// session loop at the stack level (same agents, perception, humanizer and seed derivation, imported read-only).
+// The synthetic playthroughs come from the shared stack-level loop (the V0 runner is frozen and cannot pass
+// `predictiveBoss`); see ./testing/playWithPredictiveBoss.
 import { describe, it, expect } from 'vitest';
-import { createPrng } from '../core/prng';
-import { BOSS_CONFIG_DEMO } from '../boss/bossConfig';
 import { LivePredictor } from '../boss/predictive/livePredictor';
 import { CONTEXTS } from '../predictor/response';
-import { DEFAULT_EXPERIMENT, applyIntent, gameSeed, mixSeed } from '../experiments/v0/agentRunner';
-import { DEFAULT_HUMANIZER, Humanizer } from '../experiments/v0/humanizer';
-import { PerceptionBuffer, observe } from '../experiments/v0/perception';
-import { AgentPolicy, PERCEPTION_LAG_MS } from '../experiments/v0/policy';
-import { AGENT_STYLES, STYLE_IDS, type StyleId } from '../experiments/v0/styles';
+import { type StyleId } from '../experiments/v0/styles';
 import { ProfileAccumulator } from '../profile/profileAccumulator';
 import { computeWisdom } from '../enemy/wisdom';
-import { findAbandonedRun } from './abandonedRun';
-import { nextRunIdx, rebuildProfileWithStats } from './replay';
 import { GAME_VERSION, sessionStartPayload, type LoggedEvent } from './schema';
 import { createTelemetryStack, type TelemetryStack, type TelemetryStackOptions } from './stack';
+import { DEMO_BOSS, PREDICTIVE_PLAY_STEP_MS, playWithPredictiveBoss } from './testing/playWithPredictiveBoss';
 
-const SEED = 4242;
-const STEP_MS = DEFAULT_EXPERIMENT.stepMs;
-const BOSS = { config: BOSS_CONFIG_DEMO, afterEncounters: 1 };
+const STEP_MS = PREDICTIVE_PLAY_STEP_MS;
+const BOSS = DEMO_BOSS;
 
 type Extra = Pick<TelemetryStackOptions, 'predictiveBoss'>;
 
-/**
- * One agent's sessions through the real stack with the boss room on (the V0 runner's loop: profile rebuilt from the
- * accumulated log at each session start, run numbering continued, abandoned run closed, agent streams per session).
- */
-function play(styleId: StyleId, extra: Extra, sessions = 3, runsPerSession = 2, runCapMs = 120_000): LoggedEvent[] {
-  const agentIndex = STYLE_IDS.indexOf(styleId);
-  const playerId = `agent-${styleId}`;
-  const history: LoggedEvent[] = [];
-  for (let n = 0; n < sessions; n++) {
-    const { accumulator } = rebuildProfileWithStats(history, playerId);
-    const firstRunIdx = nextRunIdx(history, playerId);
-    const abandoned = findAbandonedRun(history, playerId);
-    let runIdx = firstRunIdx;
-    let runEnded = false;
-    const stack = createTelemetryStack({
-      accumulator,
-      playerId,
-      sessionId: `${styleId}-s${n}`,
-      firstRunIdx,
-      nextSeed: () => gameSeed(SEED, agentIndex, runIdx++),
-      entitySize: 20,
-      onRunEnd: () => {
-        runEnded = true;
-      },
-      boss: BOSS,
-      history,
-      ...extra,
-    });
-    stack.startSession(sessionStartPayload(new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString(), true), abandoned);
-    runEnded = false;
-    const humanizer = new Humanizer(DEFAULT_HUMANIZER, createPrng(mixSeed(SEED, agentIndex, 3, n)).next);
-    const policy = new AgentPolicy(AGENT_STYLES[styleId], humanizer, createPrng(mixSeed(SEED, agentIndex, 2, n)).next);
-    const buffer = new PerceptionBuffer();
-    const { encounter, recorder } = stack;
-    let runs = 0;
-    let runStartMs = recorder.nowMs;
-    while (runs < runsPerSession) {
-      if (!encounter.hitStop.active) {
-        const t = recorder.nowMs;
-        const now = observe(encounter, t, stack.director.runIdx);
-        buffer.push(now);
-        applyIntent(encounter, policy.decide({ now, seen: buffer.at(t, PERCEPTION_LAG_MS), nowMs: t }));
-      }
-      stack.step(STEP_MS);
-      if (runEnded) {
-        runEnded = false;
-        runs++;
-        runStartMs = recorder.nowMs;
-      } else if (recorder.nowMs - runStartMs >= runCapMs) {
-        break;
-      }
-    }
-    for (const e of recorder.drain()) history.push(e);
-  }
-  return history;
-}
+const play = (styleId: StyleId, extra: Extra, sessions = 3, runsPerSession = 2): LoggedEvent[] =>
+  playWithPredictiveBoss(styleId, { predictiveBoss: extra.predictiveBoss, sessions, runsPerSession });
 
 /** Drops boss.prediction and renumbers seq per session, so the rest of the log can be compared field by field. */
 function withoutPredictions(events: readonly LoggedEvent[]): LoggedEvent[] {
