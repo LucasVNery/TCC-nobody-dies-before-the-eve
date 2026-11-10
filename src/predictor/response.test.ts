@@ -60,4 +60,62 @@ describe('responseDecisionsOf', () => {
     expect(dec([ev('player.action', base, { ctx: { dist: 'x', e_state: 'idle' } } as never)])).toEqual([]);
     expect(dec([ev('player.action', base, { ctx: { dist: 5, e_state: 1 } } as never)])).toEqual([]);
   });
+
+  it('D1: block/parry/retreat take the context of the triggering enemy.attack_start', () => {
+    for (const label of ['block', 'parry', 'retreat']) {
+      const d = dec([
+        ev('enemy.attack_start', { kind: 'swing' }, ctx(50, 'attacking') as never),
+        ev('player.defense', { label }, ctx(50, 'recovering') as never),
+      ]);
+      expect(d.map((x) => x.cls)).toEqual([label]);
+      expect(d[0].ctx).toBe('near|telegraph');
+    }
+  });
+
+  it('D1: an answered attack does not leak its context into a later defense', () => {
+    const d = dec([
+      ev('enemy.attack_start', { kind: 'swing' }, ctx(50, 'attacking') as never),
+      ev('player.defense', { label: 'block' }, ctx(50, 'recovering') as never),
+      ev('player.defense', { label: 'block' }, ctx(300, 'recovering') as never),
+    ]);
+    expect(d.map((x) => x.ctx)).toEqual(['near|telegraph', 'far|recovering']);
+  });
+
+  it('D1: a combo with two attack_start events gives each defense its own context', () => {
+    const d = dec([
+      ev('enemy.attack_start', { kind: 'combo', hit: 1 }, ctx(50, 'attacking') as never),
+      ev('player.defense', { label: 'block' }, ctx(50, 'recovering') as never),
+      ev('enemy.attack_start', { kind: 'combo', hit: 2 }, ctx(100, 'attacking') as never),
+      ev('player.defense', { label: 'parry' }, ctx(100, 'recovering') as never),
+    ]);
+    expect(d.map((x) => x.ctx)).toEqual(['near|telegraph', 'mid|telegraph']);
+  });
+
+  it('D1: the pending attack context does not cross an encounter or run boundary', () => {
+    const d = dec([
+      ev('enemy.attack_start', { kind: 'swing' }, ctx(50, 'attacking') as never),
+      ev('player.defense', { label: 'block' }, { ...ctx(300, 'recovering'), enc_idx: 1 } as never),
+    ]);
+    expect(d[0].ctx).toBe('far|recovering');
+  });
+
+  it('D2: a retreat in a window that already holds a dodge is dropped; the dodge stays', () => {
+    const d = dec([
+      ev('enemy.attack_start', { kind: 'swing' }, ctx(50, 'attacking') as never),
+      ev('player.dodge', {}, ctx(50, 'attacking') as never),
+      ev('player.defense', { label: 'retreat' }, ctx(50, 'recovering') as never),
+    ]);
+    expect(d.map((x) => x.cls)).toEqual(['dodge']);
+  });
+
+  it('D2: a retreat without a dodge in its window is kept, and a dodge from an earlier window does not drop it', () => {
+    const d = dec([
+      ev('enemy.attack_start', { kind: 'swing' }, ctx(50, 'attacking') as never),
+      ev('player.dodge', {}, ctx(50, 'attacking') as never),
+      ev('player.defense', { label: 'dodge' }, ctx(50, 'attacking') as never),
+      ev('enemy.attack_start', { kind: 'swing' }, ctx(50, 'attacking') as never),
+      ev('player.defense', { label: 'retreat' }, ctx(50, 'recovering') as never),
+    ]);
+    expect(d.map((x) => x.cls)).toEqual(['dodge', 'retreat']);
+  });
 });

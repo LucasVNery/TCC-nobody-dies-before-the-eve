@@ -68,7 +68,7 @@ const LAYOUTS: readonly TargetLayout[] = [
       'Emenda ao pré-registro de 2026-11-09 (spec, seção 12): o alvo é a classe de resposta do jogador (9 classes); a faixa de distância ' +
       'e a fase do inimigo são contexto conhecido, não parte do que se prevê. Comparadores: A_ctx = classe mais frequente dado o contexto; ' +
       'A global = classe mais frequente sem contexto; B = repete a última classe. Cancelamentos por move/dash ficam fora do alvo; ' +
-      'esquiva conta como tentativa (player.dodge), bloqueio/aparo/recuo como desfecho (player.defense).',
+      'esquiva conta como tentativa (player.dodge), bloqueio/aparo/recuo como desfecho (player.defense), com o contexto do enemy.attack_start do mesmo ataque; recuo de janela que já tem esquiva é descartado.',
     main: 'ngramCtx',
     columns: [
       { label: 'A_ctx', key: 'baselineACtx' },
@@ -249,7 +249,7 @@ export function buildReport(
   L.push('');
   L.push('- Agentes sintéticos **estacionários e sem aprendizado**: validade entre agentes não é validade em humanos.');
   L.push('- Limiares de P1–P6 e `P4_MIN_EVAL_STEPS` são **provisórios**; `P4_MIN_EVAL_STEPS` foi escolha do controlador na revisão do 5b-1b (nem da spec nem do autor), em aberto para o autor.');
-  L.push('- Esquiva é registrada como tentativa; bloqueio, aparo e recuo só existem como desfecho (`player.defense`).');
+  L.push('- Esquiva é registrada como tentativa; bloqueio, aparo e recuo só existem como desfecho (`player.defense`); o contexto deles vem do `enemy.attack_start` do mesmo ataque.');
   L.push('');
 
   for (const lay of LAYOUTS) L.push(...targetSection(lay, results, reportsByTarget[lay.target], meta));

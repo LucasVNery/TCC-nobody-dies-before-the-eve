@@ -41,7 +41,21 @@ function classOf(e: LoggedEvent): ResponseClass | undefined {
   return undefined;
 }
 
-/** The player's response decisions in log order, excluding empty runs and events without combat context. */
+function contextOf(e: LoggedEvent): ResponseContext | undefined {
+  const ctx = e.ctx as { dist?: unknown; e_state?: unknown } | undefined;
+  if (!ctx || typeof ctx.dist !== 'number' || typeof ctx.e_state !== 'string') return undefined;
+  return `${distBand(ctx.dist)}|${enemyPhase(ctx.e_state)}`;
+}
+
+/**
+ * The player's response decisions in log order, excluding empty runs and events without combat context.
+ *
+ * block/parry/retreat only exist as outcomes (player.defense), stamped after the enemy already reacted
+ * (a parry leaves the enemy `recovering`). So their context is taken from the enemy.attack_start that
+ * triggered them (decision-time context); when no attack_start is pending (e.g. a projectile), the
+ * outcome's own context is the fallback. A retreat whose attack window already holds a player.dodge is
+ * the same reaction counted twice and is dropped.
+ */
 export function responseDecisionsOf(
   events: readonly LoggedEvent[],
   playerId: string,
@@ -49,19 +63,41 @@ export function responseDecisionsOf(
 ): ResponseDecision[] {
   const skip = new Set(emptyRuns);
   const out: ResponseDecision[] = [];
+  let scope = '';
+  let attackCtx: ResponseContext | undefined; // context of the attack_start not yet answered
+  let dodgedInWindow = false; // a player.dodge happened since that attack_start
   for (const e of orderEvents(events)) {
     if (e.player_id !== playerId || skip.has(e.run_idx)) continue;
+    const key = `${e.run_idx}|${e.enc_idx}`;
+    if (key !== scope) {
+      scope = key;
+      attackCtx = undefined;
+      dodgedInWindow = false;
+    }
+    if (e.type === 'enemy.attack_start') {
+      attackCtx = contextOf(e);
+      dodgedInWindow = false;
+      continue;
+    }
     const cls = classOf(e);
+    if (e.type === 'player.defense') {
+      // Any defense outcome (dodge included) closes the attack window.
+      const pending = attackCtx;
+      const dodged = dodgedInWindow;
+      attackCtx = undefined;
+      dodgedInWindow = false;
+      if (cls === undefined) continue;
+      if (cls === 'retreat' && dodged) continue;
+      const ctx = pending ?? contextOf(e);
+      if (ctx === undefined) continue;
+      out.push({ runIdx: e.run_idx, encIdx: e.enc_idx, tMs: e.t_ms, cls, ctx });
+      continue;
+    }
     if (cls === undefined) continue;
-    const ctx = e.ctx as { dist?: unknown; e_state?: unknown } | undefined;
-    if (!ctx || typeof ctx.dist !== 'number' || typeof ctx.e_state !== 'string') continue;
-    out.push({
-      runIdx: e.run_idx,
-      encIdx: e.enc_idx,
-      tMs: e.t_ms,
-      cls,
-      ctx: `${distBand(ctx.dist)}|${enemyPhase(ctx.e_state)}`,
-    });
+    const ctx = contextOf(e);
+    if (ctx === undefined) continue;
+    if (cls === 'dodge') dodgedInWindow = true;
+    out.push({ runIdx: e.run_idx, encIdx: e.enc_idx, tMs: e.t_ms, cls, ctx });
   }
   return out;
 }
