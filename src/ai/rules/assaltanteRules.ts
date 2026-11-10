@@ -6,6 +6,9 @@ import type { Prng } from '../../core/prng';
 
 export const ATTACK_RANGE = 60;
 
+/** Ceiling of a biased pattern weight (habit multiplier x predictive tilt), as a multiple of its base weight. */
+export const PATTERN_BIAS_CAP = 3;
+
 export interface Blackboard {
   distanceToPlayer: number;
   state: EnemyState;
@@ -79,15 +82,29 @@ export const ASSALTANTE_RULES: Rule[] = [
  * Weighted draw among the attack rules whose precondition holds; chase when none is eligible.
  * The PRNG is consumed only when at least one pattern is eligible (one draw, whatever the multiplier).
  * `lungeWeightMult` scales the lunge's weight inside the sum and the roll only; omitted (or 1) it is the 0.0.7 draw.
+ * `patternBias` (predictive tilt) multiplies the weight of the patterns it names, after the habit multiplier, with
+ * the product capped at PATTERN_BIAS_CAP x the base weight. Patterns it does not name keep the weight above; absent,
+ * the draw and the PRNG consumption are exactly the ones without it.
  */
-export function choosePatternRule(bb: Blackboard, prng: Prng, lungeWeightMult = 1): Rule {
+export function choosePatternRule(
+  bb: Blackboard,
+  prng: Prng,
+  lungeWeightMult = 1,
+  patternBias?: Partial<Record<AttackKind, number>>,
+): Rule {
   const eligible = ASSALTANTE_RULES.filter((r) => r.pattern !== undefined && r.precond(bb));
   if (eligible.length === 0) return ASSALTANTE_RULES.find((r) => r.id === 'assaltante.chase')!;
   // At mult 1 the weight is the shared constant itself (no arithmetic), so the default draw stays bit-identical.
-  const weight = (r: Rule): number =>
+  const habitWeight = (r: Rule): number =>
     r.pattern === 'lunge' && lungeWeightMult !== 1
       ? ELITE_PATTERN_WEIGHTS.lunge * lungeWeightMult
       : ELITE_PATTERN_WEIGHTS[r.pattern!];
+  const weight = (r: Rule): number => {
+    const bias = patternBias?.[r.pattern!];
+    if (bias === undefined) return habitWeight(r);
+    const habitMult = r.pattern === 'lunge' ? lungeWeightMult : 1;
+    return ELITE_PATTERN_WEIGHTS[r.pattern!] * Math.min(PATTERN_BIAS_CAP, habitMult * bias);
+  };
   const total = eligible.reduce((sum, r) => sum + weight(r), 0);
   let roll = prng.next() * total;
   for (const r of eligible) {

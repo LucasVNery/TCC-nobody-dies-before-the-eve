@@ -16,6 +16,9 @@ import type { ThreatAssessor } from './patience';
 import { NEUTRAL_TUNING, PRESSURE_CONFIG, tuningFor, type EnemyTuning } from '../enemy/pressure';
 import { ARCHER, ARCHER_PROGRESS_EPSILON, ARCHER_RECOVERY_MS, type EnemyVariant } from './archerDefs';
 import { aimShot, archerCooldownMs, archerMove, archerShotSpeed, canShoot, shotWindowMs } from './archerBehavior';
+import { HOLD_CAP_MS, patternBiasFor, type BossAdvice } from '../boss/predictive/advice';
+import { PREDICTIVE } from '../boss/predictive/curves';
+import type { Counter } from '../boss/predictive/policy';
 
 /** The plain swing's telegraph; the real value logged as windows_ms.telegraph_swing. */
 export const TELEGRAPH_MS = ELITE_TELEGRAPH_MS.swing;
@@ -135,12 +138,22 @@ export class AssaltanteController implements ThreatAssessor {
   private strafeSign: 1 | -1 = 1;
   /** Archer: the last retreat made no progress (arena edge/corner), so it shoots instead of fleeing. */
   private cornered = false;
-  /** Archer: player position on the previous step and the velocity measured from it (px/s), for the lead. */
+  /** Player position on the previous step and the velocity measured from it (px/s): the archer's lead, the boss's shadow. */
   private prevPlayerPosition: Vec2 | null = null;
   private playerVelocity: Vec2 = { x: 0, y: 0 };
   /** Archer: the shot fired and not yet taken by Encounter, and its open dodge window. */
   private pendingShot: ArcherShot | null = null;
   private shotOppId: string | null = null;
+  /**
+   * Predictive boss (6a), boss mode only. The advice in force (its validity is the orchestrator's: it clears it),
+   * the player's guard (same signal as BossBrain's playerBlocking), the chained lunge (B) armed at a drawn lunge and
+   * its own cooldown, and the guard hold (D) served for the current attack.
+   */
+  private bossAdvice: BossAdvice | null = null;
+  private playerBlocking = false;
+  private chainQueued = false;
+  private chainCooldownMs = 0;
+  private holdElapsedMs = 0;
 
   constructor(
     private bus: EventBus<GameEvents>,
@@ -348,7 +361,60 @@ export class AssaltanteController implements ThreatAssessor {
     this.bossMaxHp = null;
     this.advanceMult = 1;
     this.clearBarrage();
+    this.bossAdvice = null;
+    this.clearPredictive();
     if (this._bodyScale !== 1) this.setBodyScale(1);
+  }
+
+  /**
+   * Predictive boss advice (null = none: the base boss, bit-identical, PRNG included). Ignored outside boss mode.
+   * The controller applies whatever advice it holds; expiring it is the caller's job. A chained lunge already
+   * armed stays queued when the advice is cleared (it was decided at the drawn lunge).
+   */
+  setBossAdvice(advice: BossAdvice | null): void {
+    if (this.bossMaxHp === null) return;
+    this.bossAdvice = advice;
+  }
+
+  /** The player's guard, as BossBrain sees it (Encounter sends it every step); only the guard hold (D) reads it. */
+  setPlayerBlocking(blocking: boolean): void {
+    this.playerBlocking = blocking;
+  }
+
+  /** The player went down: drop the queued chained lunge and the hold, like a stagger does. */
+  onPlayerDown(): void {
+    this.clearPredictive();
+  }
+
+  /** Clears the chained-lunge queue and the guard hold (the chain cooldown keeps running). */
+  private clearPredictive(): void {
+    this.chainQueued = false;
+    this.holdElapsedMs = 0;
+  }
+
+  private hasCounter(c: Counter): boolean {
+    return this.bossMaxHp !== null && this.bossAdvice !== null && this.bossAdvice.counters.includes(c);
+  }
+
+  /** Shadow lead (A) in force, 0..1; 0 without the shadow counter. */
+  private get shadowLead(): number {
+    if (this.bossAdvice === null || !this.hasCounter('shadow')) return 0;
+    const lead = this.bossAdvice.lead;
+    return Number.isFinite(lead) ? Math.min(1, Math.max(0, lead)) : 0;
+  }
+
+  /** Guard hold cap (D) in ms: the advice's, never above HOLD_CAP_MS; 0 without the hold counter. */
+  private get holdCapMs(): number {
+    if (this.bossAdvice === null || !this.hasCounter('hold')) return 0;
+    const ms = this.bossAdvice.holdMaxMs;
+    return Number.isFinite(ms) ? Math.min(HOLD_CAP_MS, Math.max(0, ms)) : 0;
+  }
+
+  /** Tilt bias (C) for the pattern draw; undefined (the untouched draw) without the tilt counter. */
+  private get tiltBias(): Partial<Record<AttackKind, number>> | undefined {
+    if (this.bossAdvice === null || !this.hasCounter('tilt')) return undefined;
+    const a = this.bossAdvice;
+    return patternBiasFor(a.usedClass, a.counters, a.weightMult);
   }
 
   /**
@@ -487,6 +553,7 @@ export class AssaltanteController implements ThreatAssessor {
     this.patternKind = kind;
     this.comboStrike = 1;
     this.phaseElapsedMs = 0;
+    this.holdElapsedMs = 0; // the guard hold is per attack
     this.aimAt(dx, dy, distanceToPlayer);
     // attack start first: it is the cause of the dodge window (log order = causal order)
     this.bus.emit('enemy.attack_start', kind === 'combo' ? { kind, hit: 1 } : { kind });
@@ -552,6 +619,9 @@ export class AssaltanteController implements ThreatAssessor {
     this.bossMaxHp = null;
     this.advanceMult = 1;
     this.clearBarrage();
+    this.bossAdvice = null;
+    this.clearPredictive();
+    this.chainCooldownMs = 0;
     this.resetArcherState();
     // k is per encounter (W stays until RunDirector sends the next one).
     if (this._kitingLevel !== 0) this.setKitingLevel(0);
@@ -599,6 +669,7 @@ export class AssaltanteController implements ThreatAssessor {
     this.patternKind = 'swing';
     this.comboStrike = 1;
     this.clearBarrage(); // a stagger cancels the barrage
+    this.clearPredictive(); // and the chained lunge and the guard hold
   }
 
   hurtbox(): AABB {
@@ -719,11 +790,16 @@ export class AssaltanteController implements ThreatAssessor {
     const dx = playerPosition.x - anchor.x;
     const dy = playerPosition.y - anchor.y;
     const distanceToPlayer = Math.hypot(dx, dy);
+    this.measurePlayerVelocity(stepMs, playerPosition);
     this.playerPosition = { x: playerPosition.x, y: playerPosition.y };
     this.lungeLandedThisTick = false;
     this.lungeCooldownMs = Math.max(0, this.lungeCooldownMs - stepMs);
     this.chargeCooldownMs = Math.max(0, this.chargeCooldownMs - stepMs);
+    this.chainCooldownMs = Math.max(0, this.chainCooldownMs - stepMs);
     this.ageMs += stepMs;
+    if (this.hp <= 0) this.clearPredictive(); // a dead boss queues nothing
+    if (!this.playerBlocking) this.holdElapsedMs = 0; // the guard dropped: the next hold starts over
+    const sinceBefore = this.sincePatternMs;
     // The pause clock only runs while the elite is free (idle/chasing): any pattern, stagger or parry restarts it.
     if (this.state === 'idle' || this.state === 'chasing') this.sincePatternMs += stepMs;
     else this.sincePatternMs = 0;
@@ -738,6 +814,7 @@ export class AssaltanteController implements ThreatAssessor {
 
     if ((this.state === 'idle' || this.state === 'chasing') && this.barrageRemaining > 0) {
       // Barrage: no pattern draw (the PRNG is not consumed), no first-attack delay, own pause.
+      this.chainQueued = false; // the barrage takes over: a pending chained lunge is dropped
       if (distanceToPlayer <= ATTACK_RANGE * this._bodyScale && this.sincePatternMs >= this.barragePauseMs) {
         this._activeRuleId = 'assaltante.attack';
         this.barrageRemaining--;
@@ -747,6 +824,24 @@ export class AssaltanteController implements ThreatAssessor {
         this._activeRuleId = 'assaltante.chase';
         this.chase(stepMs, dx, dy, distanceToPlayer);
       }
+    } else if ((this.state === 'idle' || this.state === 'chasing') && this.chainQueued) {
+      // Chained lunge (B): the second lunge, through the normal lunge start (full telegraph), with no draw and no
+      // pattern pause; dropped when the player is beyond the long charge's reach.
+      this.chainQueued = false;
+      if (distanceToPlayer <= LONG_LUNGE.maxDistance) {
+        this._activeRuleId = 'assaltante.lunge';
+        this.startLunge(dx, dy, distanceToPlayer, this.tuning.lungeCooldownScale);
+      } else {
+        this._activeRuleId = 'assaltante.chase';
+        this.chase(stepMs, dx, dy, distanceToPlayer);
+      }
+    } else if ((this.state === 'idle' || this.state === 'chasing') && this.holdsForGuard(stepMs, distanceToPlayer)) {
+      // Guard hold (D): stand still facing the player, no strike, and the pause clock does not run.
+      this.sincePatternMs = sinceBefore;
+      this.holdElapsedMs += stepMs;
+      this.state = 'idle';
+      this._activeRuleId = 'assaltante.hold';
+      this.aimAt(dx, dy, distanceToPlayer);
     } else if (this.state === 'idle' || this.state === 'chasing') {
       const bb: Blackboard = {
         distanceToPlayer,
@@ -757,25 +852,17 @@ export class AssaltanteController implements ThreatAssessor {
         ...(this._bodyScale !== 1 ? { reachScale: this._bodyScale } : {}),
       };
       const tuning = this.tuning;
-      const rule = choosePatternRule(bb, this.prng, tuning.lungeWeightMult);
+      const rule = choosePatternRule(bb, this.prng, tuning.lungeWeightMult, this.tiltBias);
       this._activeRuleId = rule.id;
       if (rule.pattern === 'swing' || rule.pattern === 'combo' || rule.pattern === 'slam') {
         this.startPattern(rule.pattern, dx, dy, distanceToPlayer);
       } else if (rule.pattern === 'lunge') {
-        this.state = 'lunging';
-        this.phaseElapsedMs = 0;
-        this.lungeMoving = false;
-        this.lungeTravelled = 0;
-        this.lungeLong = distanceToPlayer > LUNGE.maxDistance;
-        this.lungeTelegraphMs = this.lungeLong ? LONG_LUNGE.telegraphMs : LUNGE.telegraphMs;
-        this.lungeMaxTravel = this.lungeLong ? longTravelFor(distanceToPlayer) : LUNGE.maxTravel;
-        const scale = tuning.lungeCooldownScale;
-        if (this.lungeLong) this.chargeCooldownMs = scaledCooldownMs(LONG_LUNGE.cooldownMs, scale);
-        else this.lungeCooldownMs = scaledCooldownMs(LUNGE.cooldownMs, scale);
-        this._attackDirection = distanceToPlayer > 0 ? normalizeVelocity(dx, dy) : this._attackDirection;
-        this.bus.emit('enemy.attack_start', { kind: 'lunge' });
-        this.activeOppId = this.opp.open('dodge', 'assaltante.lunge', lungeWindowMs(this.lungeLong));
-        this.lungeDodgeOppId = this.activeOppId;
+        this.startLunge(dx, dy, distanceToPlayer, tuning.lungeCooldownScale);
+        // Chained lunge (B): armed only by a lunge the draw chose, at most once per PREDICTIVE.chainMs.
+        if (this.hasCounter('chain') && this.chainCooldownMs <= 0) {
+          this.chainQueued = true;
+          this.chainCooldownMs = PREDICTIVE.chainMs;
+        }
       } else {
         this.chase(stepMs, dx, dy, distanceToPlayer);
       }
@@ -926,8 +1013,57 @@ export class AssaltanteController implements ThreatAssessor {
     if (toPlayer.x !== 0 || toPlayer.y !== 0) this._attackDirection = normalizeVelocity(toPlayer.x, toPlayer.y);
   }
 
+  /** Normal lunge start (telegraph and travel by distance, cooldown restart, attack_start, dodge window). */
+  private startLunge(dx: number, dy: number, distanceToPlayer: number, cooldownScale: number): void {
+    this.state = 'lunging';
+    this.phaseElapsedMs = 0;
+    this.holdElapsedMs = 0; // the guard hold is per attack
+    this.lungeMoving = false;
+    this.lungeTravelled = 0;
+    this.lungeLong = distanceToPlayer > LUNGE.maxDistance;
+    this.lungeTelegraphMs = this.lungeLong ? LONG_LUNGE.telegraphMs : LUNGE.telegraphMs;
+    this.lungeMaxTravel = this.lungeLong ? longTravelFor(distanceToPlayer) : LUNGE.maxTravel;
+    if (this.lungeLong) this.chargeCooldownMs = scaledCooldownMs(LONG_LUNGE.cooldownMs, cooldownScale);
+    else this.lungeCooldownMs = scaledCooldownMs(LUNGE.cooldownMs, cooldownScale);
+    this._attackDirection = distanceToPlayer > 0 ? normalizeVelocity(dx, dy) : this._attackDirection;
+    this.bus.emit('enemy.attack_start', { kind: 'lunge' });
+    this.activeOppId = this.opp.open('dodge', 'assaltante.lunge', lungeWindowMs(this.lungeLong));
+    this.lungeDodgeOppId = this.activeOppId;
+  }
+
+  /**
+   * Guard hold (D): the hold counter is in force, the player is guarding within strike range, a strike would start
+   * now, and one more step stays within the hold cap. Past the cap the draw runs and the boss strikes anyway.
+   */
+  private holdsForGuard(stepMs: number, distanceToPlayer: number): boolean {
+    if (!this.playerBlocking || !this.patternReady) return false;
+    if (distanceToPlayer > ATTACK_RANGE * this._bodyScale) return false;
+    const cap = this.holdCapMs;
+    return cap > 0 && this.holdElapsedMs + stepMs <= cap;
+  }
+
+  /** Player velocity (px/s) from the previous step's position; zero on the first step after a (re)spawn. */
+  private measurePlayerVelocity(stepMs: number, playerPosition: Vec2): void {
+    const prev = this.prevPlayerPosition;
+    this.playerVelocity =
+      prev && stepMs > 0
+        ? { x: ((playerPosition.x - prev.x) * 1000) / stepMs, y: ((playerPosition.y - prev.y) * 1000) / stepMs }
+        : { x: 0, y: 0 };
+    this.prevPlayerPosition = { x: playerPosition.x, y: playerPosition.y };
+  }
+
   private chase(stepMs: number, dx: number, dy: number, distanceToPlayer: number): void {
     this.state = 'chasing';
+    // Shadow (A): aim at the interception point, player + velocity x time-to-reach x lead. Only the direction
+    // changes: the speed stays chaseSpeed (advance cap included). Lead 0 keeps the base numbers untouched.
+    const lead = this.shadowLead;
+    const speed = this.chaseSpeed;
+    if (lead > 0 && distanceToPlayer > 0 && speed > 0) {
+      const reachS = distanceToPlayer / speed;
+      dx += this.playerVelocity.x * reachS * lead;
+      dy += this.playerVelocity.y * reachS * lead;
+      distanceToPlayer = Math.hypot(dx, dy);
+    }
     const direction = distanceToPlayer > 0 ? normalizeVelocity(dx, dy) : { x: 0, y: 0 };
     if (distanceToPlayer > 0) this._attackDirection = direction;
     this._position = clampToArena(
@@ -1006,6 +1142,7 @@ export class AssaltanteController implements ThreatAssessor {
     if (!this.isCommitted || !this.activeOppId) return;
     this.opp.resolve(this.activeOppId, 'taken');
     this.clearBarrage(); // a parry cancels the barrage
+    this.clearPredictive(); // and the chained lunge and the guard hold
     this.lungeDodgeOppId = null;
     this.lungeMoving = false;
     this.lungeLandedThisTick = false;

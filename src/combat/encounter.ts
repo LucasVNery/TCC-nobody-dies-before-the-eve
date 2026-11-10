@@ -218,6 +218,9 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
   }
 
   step(stepMs: number): void {
+    // Predictive boss inputs (inert without boss advice): the guard signal BossBrain also reads, and a downed player.
+    this.assaltante.setPlayerBlocking(this.player.isBlocking);
+    if (this.player.isDead) this.assaltante.onPlayerDown();
     this.assaltante.step(stepMs, this.player.position);
     this.player.step(stepMs);
     const launch = this.player.takeLaunch();

@@ -99,3 +99,51 @@ describe('choosePatternRule', () => {
     expect(Math.abs(counts['assaltante.slam'] / N - 0.2)).toBeLessThan(0.05); // 1.5 / 7.5
   });
 });
+
+describe('choosePatternRule patternBias (predictive tilt)', () => {
+  /** A prng that always rolls `r` (to probe the cumulative weights). */
+  const fixed = (r: number) => ({ next: () => r, nextInt: (n: number) => Math.floor(r * n) });
+  // reachScale 3: melee ranges 180, so at 160 u swing, combo, slam and the short lunge are all eligible (4+2+1.5+2).
+  const all: Blackboard = { ...bb(160, true), reachScale: 3 };
+
+  it('without patternBias the 50-draw sequence and the PRNG consumption are bit-identical', () => {
+    for (const b of [bb(50), bb(200, true), all, bb(300, true)]) {
+      const a = createPrng(77);
+      const u = createPrng(77);
+      const e = createPrng(77);
+      for (let i = 0; i < 50; i++) {
+        const ref = choosePatternRule(b, a).id;
+        expect(choosePatternRule(b, u, 1, undefined).id).toBe(ref);
+        expect(choosePatternRule(b, e, 1, {}).id).toBe(ref);
+      }
+      const next = a.next();
+      expect(u.next()).toBe(next);
+      expect(e.next()).toBe(next);
+    }
+  });
+
+  it('{ combo: 3 } triples the combo weight in the sum and the roll', () => {
+    // base 4 : 2 : 1.5 (total 7.5); tilted 4 : 6 : 1.5 (total 11.5): combo for roll in [4/11.5, 10/11.5)
+    expect(choosePatternRule(bb(50), fixed(0.4)).id).toBe('assaltante.attack');
+    expect(choosePatternRule(bb(50), fixed(0.4), 1, { combo: 3 }).id).toBe('assaltante.combo');
+    expect(choosePatternRule(bb(50), fixed(0.86), 1, { combo: 3 }).id).toBe('assaltante.combo');
+    expect(choosePatternRule(bb(50), fixed(0.88), 1, { combo: 3 }).id).toBe('assaltante.slam');
+    const prng = createPrng(2026);
+    const N = 4000;
+    let combos = 0;
+    for (let i = 0; i < N; i++) if (choosePatternRule(bb(50), prng, 1, { combo: 3 }).id === 'assaltante.combo') combos++;
+    expect(Math.abs(combos / N - 6 / 11.5)).toBeLessThan(0.05);
+  });
+
+  it('the bias times the habit lungeWeightMult is capped at 3x the base weight', () => {
+    // capped: lunge weight 6 of 13.5, chosen for roll >= 7.5/13.5 = 0.556; uncapped (12) it would start at 0.385
+    expect(choosePatternRule(all, fixed(0.45), 2, { lunge: 3 }).id).toBe('assaltante.slam');
+    expect(choosePatternRule(all, fixed(0.56), 2, { lunge: 3 }).id).toBe('assaltante.lunge');
+    expect(choosePatternRule(all, fixed(0.45), 1, { lunge: 3 }).id).toBe('assaltante.slam');
+    // below the cap the product applies: 2 x 1.25 = 2.5x (weight 5 of 12.5), lunge from 0.6
+    expect(choosePatternRule(all, fixed(0.59), 2, { lunge: 1.25 }).id).toBe('assaltante.slam');
+    expect(choosePatternRule(all, fixed(0.61), 2, { lunge: 1.25 }).id).toBe('assaltante.lunge');
+    // a bias on another pattern leaves the habit multiplier exactly as before
+    expect(choosePatternRule(all, fixed(0.45), 2, { combo: 1 }).id).toBe(choosePatternRule(all, fixed(0.45), 2).id);
+  });
+});
