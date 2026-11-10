@@ -65,3 +65,40 @@ export function expectedCalibrationError(points: readonly Point[], bins = 10): n
   }
   return total / points.length;
 }
+
+export interface BrierDecomposition {
+  /** Mean (confidence - hit)^2 over the points: Brier score of the binary event "top-1 is right". */
+  brier: number;
+  /** Murphy reliability (calibration term, lower is better): sum_k n_k (meanConf_k - acc_k)^2 / N. */
+  reliability: number;
+  /** Murphy resolution (higher is better): sum_k n_k (acc_k - baseRate)^2 / N. */
+  resolution: number;
+  /** Uncertainty of the event: baseRate (1 - baseRate). */
+  uncertainty: number;
+}
+
+/**
+ * Murphy decomposition of the binary Brier score of the top-1 forecast: brier ~ reliability - resolution + uncertainty
+ * (exact when the confidences inside a bin are equal; the bin-averaged form is used otherwise). Descriptive only.
+ * Empty input gives zeros.
+ */
+export function brierDecomposition(points: readonly Point[], bins = 10): BrierDecomposition {
+  const n = points.length;
+  if (n === 0) return { brier: 0, reliability: 0, resolution: 0, uncertainty: 0 };
+  let sq = 0;
+  let hits = 0;
+  for (const p of points) {
+    const o = p.correct ? 1 : 0;
+    sq += (Math.min(1, Math.max(0, p.confidence)) - o) ** 2;
+    hits += o;
+  }
+  const base = hits / n;
+  let rel = 0;
+  let res = 0;
+  for (const b of reliabilityBins(points, bins)) {
+    if (b.n === 0) continue;
+    rel += b.n * (b.meanConfidence - b.accuracy) ** 2;
+    res += b.n * (b.accuracy - base) ** 2;
+  }
+  return { brier: sq / n, reliability: rel / n, resolution: res / n, uncertainty: base * (1 - base) };
+}

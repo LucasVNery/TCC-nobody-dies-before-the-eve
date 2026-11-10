@@ -156,3 +156,66 @@ describe('top1/topK order', () => {
     expect(topK(d, 2, ['a', 'b'])).toEqual(['a', 'b']);
   });
 });
+
+describe('createContextNgram: parity with an independent PPM-C oracle and with createNgram', () => {
+  // Independent, naive re-statement of the blend: uniform -> global -> ctx k=0..min(3,len) with escape C, no decay.
+  function oracle(seq: Array<{ ctx: string; cls: string }>, upto: number, ctx: string): Record<string, number> {
+    const hist: string[] = [];
+    const tables = new Map<string, Map<string, number>>();
+    const add = (key: string, c: string) => {
+      const t = tables.get(key) ?? new Map<string, number>();
+      t.set(c, (t.get(c) ?? 0) + 1);
+      tables.set(key, t);
+    };
+    for (let i = 0; i < upto; i++) {
+      const { ctx: c, cls } = seq[i]!;
+      add('g', cls);
+      for (let k = 0; k <= Math.min(3, hist.length); k++) add(`${k}|${c}|${hist.slice(hist.length - k).join('/')}`, cls);
+      hist.push(cls);
+    }
+    let dist: Record<string, number> = {};
+    for (const s of RESPONSE_CLASSES) dist[s] = 1 / RESPONSE_CLASSES.length;
+    const keys = ['g'];
+    for (let k = 0; k <= Math.min(3, hist.length); k++) keys.push(`${k}|${ctx}|${hist.slice(hist.length - k).join('/')}`);
+    for (const key of keys) {
+      const t = tables.get(key);
+      if (!t) continue;
+      const n = [...t.values()].reduce((a, b) => a + b, 0);
+      const u = t.size;
+      const next: Record<string, number> = {};
+      for (const s of RESPONSE_CLASSES) next[s] = (t.get(s) ?? 0) / (n + u) + (u / (n + u)) * dist[s]!;
+      dist = next;
+    }
+    return dist;
+  }
+
+  it('matches the oracle at every step of a pseudo-random multi-context sequence (one run)', () => {
+    let x = 12345;
+    const rnd = () => ((x = (x * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const ctxs = ['near|neutral', 'mid|telegraph', 'far|recovering'];
+    const seq = Array.from({ length: 60 }, () => ({
+      ctx: ctxs[Math.floor(rnd() * 3)]!,
+      cls: RESPONSE_CLASSES[Math.floor(rnd() * 4)]!,
+    }));
+    const p = createContextNgram({ maxOrder: 3, decay: 1 });
+    for (let i = 0; i < seq.length; i++) {
+      const d = p.predict(seq[i]!.ctx);
+      const o = oracle(seq, i, seq[i]!.ctx);
+      for (const s of RESPONSE_CLASSES) expect(d[s]).toBeCloseTo(o[s]!, 12);
+      p.observe(seq[i]!.ctx, seq[i]!.cls as never);
+    }
+  });
+
+  it('agrees with the symbol n-gram on the top-1 of a periodic sequence in one context', async () => {
+    const { createNgram } = await import('./ngram');
+    const cyc = [RESPONSE_CLASSES[0]!, RESPONSE_CLASSES[1]!, RESPONSE_CLASSES[2]!];
+    const a = createNgram({ maxOrder: 3, decay: 1 }, RESPONSE_CLASSES);
+    const b = createContextNgram({ maxOrder: 3, decay: 1 });
+    for (let i = 0; i < 40; i++) {
+      const cls = cyc[i % 3]!;
+      if (i > 6) expect(top1(a.predict(), RESPONSE_CLASSES).symbol).toBe(top1(b.predict('near|neutral'), RESPONSE_CLASSES).symbol);
+      a.observe(cls);
+      b.observe('near|neutral', cls as never);
+    }
+  });
+});

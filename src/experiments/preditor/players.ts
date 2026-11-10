@@ -2,6 +2,7 @@
 // One replicated synthetic player -> its decision sequence -> prequential step scores of the four models.
 // Reuses the frozen V0.1 agents through the V0.2 player plumbing (normal noise only, no boss room). PURE apart
 // from the deterministic simulation: no clock, no I/O, no Math.random.
+import { responseEntropies } from '../../predictor/entropy';
 import { evaluatePlayer, evaluateResponses } from '../../predictor/prequential';
 import { responseDecisionsOf, type ResponseDecision } from '../../predictor/response';
 import { decisionsOf, type Decision } from '../../predictor/symbols';
@@ -48,6 +49,7 @@ export function scorePlayer(
     styleId,
     replicate,
     decisions: responses.length,
+    entropy: responseEntropies(responses),
     scores: {
       baselineACtx: evaluateResponses(responses, responseModels.baselineACtx),
       baselineAGlobal: evaluateResponses(responses, responseModels.baselineAGlobal),

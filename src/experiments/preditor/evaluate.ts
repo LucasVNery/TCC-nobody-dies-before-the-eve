@@ -88,6 +88,8 @@ export interface PlayerResult {
   decisions: number;
   /** Step scores by model name (symbol: see ModelSet; response: see ResponseModelSet). */
   scores: Record<string, StepScore[]>;
+  /** Response target only: empirical entropies (bits) of this player's response decisions. Descriptive. */
+  entropy?: { h: number; hCond: number };
 }
 
 /** Per-target specification: which score list plays which role, plus the few target-dependent switches. */

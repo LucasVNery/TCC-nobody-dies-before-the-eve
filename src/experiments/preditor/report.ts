@@ -4,7 +4,7 @@
 // PURE: no clock, no I/O. Never prints NaN/Infinity: an undefined value is written as '—'. Decimals use a point,
 // like the hypothesis details produced by evaluate.ts.
 import { meanOf, type StepScore } from '../../predictor/prequential';
-import { expectedCalibrationError, reliabilityBins } from '../../predictor/scoring';
+import { brierDecomposition, expectedCalibrationError, reliabilityBins } from '../../predictor/scoring';
 import { STYLE_IDS, type StyleId } from '../v0/styles';
 import type { EvalTarget, HypothesisReport, PlayerResult } from './evaluate';
 import { P3_STYLE, PREDITOR_HYPOTHESES, PREDITOR_HYPOTHESES_SIMBOLO } from './hypotheses';
@@ -182,6 +182,40 @@ function targetSection(
       const cells = runs.map((k) => num(meanOrNull(steps.filter((x) => x.ord === k).map((x) => x.step), hit1)));
       L.push(`| ${s === P3_STYLE ? `**${s}**` : s} | ${cells.join(' | ')} |`);
     }
+  }
+  L.push('');
+
+  L.push('### Métricas descritivas (não entram em P1–P6)');
+  L.push('');
+  L.push(
+    'Decomposição de Murphy do Brier binário do top-1 do N-grama (Brier ≈ confiabilidade − resolução + incerteza; ' +
+      'confiabilidade menor é melhor, resolução maior é melhor), pooled por estilo.' +
+      (lay.target === 'resposta'
+        ? ' Entropias empíricas (bits) das decisões de cada jogador, mediana por estilo: H(R) da classe de resposta, ' +
+          'H(R|C) dada o contexto; H(R) − H(R|C) é o quanto o contexto sozinho já explica.'
+        : ''),
+  );
+  L.push('');
+  const withEntropy = lay.target === 'resposta';
+  L.push(`| Estilo | Brier | Confiabilidade | Resolução | Incerteza |${withEntropy ? ' H(R) | H(R dado C) | H(R) − H(R dado C) |' : ''}`);
+  L.push(`|---|---|---|---|---|${withEntropy ? '---|---|---|' : ''}`);
+  for (const s of styles) {
+    const rs = byStyle(s);
+    const d = brierDecomposition(pooled(rs, lay.main).map((st) => ({ confidence: st.confidence, correct: st.top1Hit })));
+    let ent = '';
+    if (withEntropy) {
+      const med = (xs: number[]): number | null => {
+        if (xs.length === 0) return null;
+        const a = [...xs].sort((x, y) => x - y);
+        const m = Math.floor(a.length / 2);
+        return a.length % 2 === 1 ? a[m]! : (a[m - 1]! + a[m]!) / 2;
+      };
+      const es = rs.flatMap((r) => (r.entropy ? [r.entropy] : []));
+      const h = med(es.map((e) => e.h));
+      const hc = med(es.map((e) => e.hCond));
+      ent = ` ${num(h)} | ${num(hc)} | ${h === null || hc === null ? DASH : num(h - hc)} |`;
+    }
+    L.push(`| ${s === P3_STYLE ? `**${s}**` : s} | ${num(d.brier)} | ${num(d.reliability)} | ${num(d.resolution)} | ${num(d.uncertainty)} |${ent}`);
   }
   L.push('');
 
