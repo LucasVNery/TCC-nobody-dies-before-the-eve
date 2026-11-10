@@ -91,22 +91,15 @@ describe('PredictiveBrain', () => {
     expect(advice[advice.length - 1]).toBeNull();
   });
 
-  it('advice clears when the boss is no longer free (attack pattern began), except chain', () => {
-    const s = stub('block', 0.95);
-    const a = make({ predictor: s.predictor, w: 1 });
-    a.brain.step(100, free);
-    a.brain.step(100, busy);
-    expect(a.advice[a.advice.length - 1]).toBeNull();
-
-    const d = stub('dodge', 0.95); // dodge -> chain, tilt
-    const b = make({ predictor: d.predictor, w: 1 });
-    b.brain.step(100, free);
-    b.brain.step(100, busy);
-    expect(b.advice.length).toBe(1); // not cleared
-    for (let t = 200; t < PREDICTIVE.predictionValidMs; t += 100) b.brain.step(100, busy);
-    expect(b.advice.length).toBe(1);
-    b.brain.step(100, busy); // 1200
-    expect(b.advice[b.advice.length - 1]).toBeNull();
+  it('advice clears as soon as the boss is no longer free (attack pattern began), chain included', () => {
+    for (const cls of ['block', 'dodge'] as const) {
+      const s = stub(cls, 0.95); // dodge -> chain + tilt, block -> hold + tilt
+      const a = make({ predictor: s.predictor, w: 1 });
+      a.brain.step(100, free);
+      expect(a.advice[a.advice.length - 1]).not.toBeNull();
+      a.brain.step(100, busy);
+      expect(a.advice[a.advice.length - 1]).toBeNull();
+    }
   });
 
   it('uses only its own PRNG (consumed only when it acts)', () => {

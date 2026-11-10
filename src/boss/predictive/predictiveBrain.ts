@@ -2,7 +2,7 @@
 // boss controller and expires it. Pure of the engine: everything it touches comes through the options.
 import type { Prng } from '../../core/prng';
 import type { BossPredictionPayload } from '../../core/events';
-import { distBand } from '../../predictor/symbols';
+import { distBand, enemyPhase } from '../../predictor/symbols';
 import type { BossAdvice } from './advice';
 import { PREDICTIVE, holdMaxMs, lead, tau, weightMult } from './curves';
 import type { LivePredictor } from './livePredictor';
@@ -28,7 +28,6 @@ export class PredictiveBrain {
   private nowMs = 0;
   private lastQueryMs: number | null = null;
   private adviceAtMs: number | null = null;
-  private adviceHasChain = false;
 
   constructor(private readonly opts: PredictiveBrainOptions) {}
 
@@ -41,20 +40,20 @@ export class PredictiveBrain {
     this.nowMs += stepMs;
   }
 
-  /** Clears the advice after predictionValidMs, or as soon as an attack pattern starts (the chain survives that). */
+  /** Clears the advice after predictionValidMs, or as soon as an attack pattern starts. The controller latches a chain at the lunge its own draw picks, which happens
+   * (a tick before this clears) while the boss is still free, so the chain needs no exception. */
   private expire(bossFree: boolean): void {
     if (this.adviceAtMs === null) return;
     const aged = this.nowMs - this.adviceAtMs >= PREDICTIVE.predictionValidMs;
-    if (aged || (!bossFree && !this.adviceHasChain)) {
+    if (aged || !bossFree) {
       this.adviceAtMs = null;
-      this.adviceHasChain = false;
       this.opts.setAdvice(null);
     }
   }
 
   private query(distance: number): void {
     const { predictor, w, prng, setAdvice, emit } = this.opts;
-    const pred = predictor.predict(`${distBand(distance)}|neutral`);
+    const pred = predictor.predict(`${distBand(distance)}|${enemyPhase('idle')}`);
     const d = decide({ top1: pred.top1, p1: pred.p1, w, prng });
     emit({
       top1: pred.top1,
@@ -69,7 +68,6 @@ export class PredictiveBrain {
     });
     if (!d.acted) return;
     this.adviceAtMs = this.nowMs;
-    this.adviceHasChain = d.counters.includes('chain');
     setAdvice({
       counters: d.counters,
       usedClass: d.usedClass,
