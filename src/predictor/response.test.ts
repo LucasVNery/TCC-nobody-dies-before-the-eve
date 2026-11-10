@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { LoggedEvent } from '../telemetry/schema';
-import { CONTEXTS, RESPONSE_CLASSES, responseDecisionsOf } from './response';
+import { orderEvents } from '../telemetry/replay';
+import { CONTEXTS, RESPONSE_CLASSES, ResponseTracker, responseDecisionsOf, type ResponseDecision } from './response';
 
 let seq = 0;
 function ev(type: string, extra: Record<string, unknown> = {}, over: Record<string, unknown> = {}): LoggedEvent {
@@ -117,5 +118,70 @@ describe('responseDecisionsOf', () => {
       ev('player.defense', { label: 'retreat' }, ctx(50, 'recovering') as never),
     ]);
     expect(d.map((x) => x.cls)).toEqual(['dodge', 'retreat']);
+  });
+});
+
+describe('ResponseTracker', () => {
+  const run = (events: LoggedEvent[], empty: number[] = []): ResponseDecision[] => {
+    const t = new ResponseTracker('p1', empty);
+    return events.map((e) => t.push(e)).filter((d): d is ResponseDecision => d !== null);
+  };
+
+  it('D1: defense takes the context of the pending attack_start', () => {
+    const d = run([
+      ev('enemy.attack_start', { kind: 'swing' }, ctx(50, 'attacking') as never),
+      ev('player.defense', { label: 'block' }, ctx(50, 'recovering') as never),
+    ]);
+    expect(d.map((x) => x.ctx)).toEqual(['near|telegraph']);
+  });
+
+  it('push returns null for attack_start, other players and empty runs', () => {
+    const t = new ResponseTracker('p1', [3]);
+    expect(t.push(ev('enemy.attack_start', {}, ctx(50, 'attacking') as never))).toBeNull();
+    expect(t.push(ev('player.action', { actionType: 'light' }, { ...ctx(50, 'idle'), player_id: 'p2' } as never))).toBeNull();
+    expect(t.push(ev('player.action', { actionType: 'light' }, { ...ctx(50, 'idle'), run_idx: 3 } as never))).toBeNull();
+  });
+
+  it('D2: retreat in a window with a dodge is dropped', () => {
+    const d = run([
+      ev('enemy.attack_start', { kind: 'swing' }, ctx(50, 'attacking') as never),
+      ev('player.dodge', {}, ctx(50, 'attacking') as never),
+      ev('player.defense', { label: 'retreat' }, ctx(50, 'recovering') as never),
+    ]);
+    expect(d.map((x) => x.cls)).toEqual(['dodge']);
+  });
+
+  it('encounter or run change resets the state', () => {
+    const d = run([
+      ev('enemy.attack_start', { kind: 'swing' }, ctx(50, 'attacking') as never),
+      ev('player.defense', { label: 'block' }, { ...ctx(300, 'recovering'), run_idx: 1 } as never),
+    ]);
+    expect(d[0].ctx).toBe('far|recovering');
+  });
+
+  it('matches responseDecisionsOf on a pseudo-random stream', () => {
+    let s = 12345;
+    const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    const pick = <T,>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)];
+    const states = ['idle', 'attacking', 'recovering', 'chasing'];
+    const events: LoggedEvent[] = [];
+    let runIdx = 0;
+    let t = 0;
+    for (let i = 0; i < 300; i++) {
+      if (rnd() < 0.05) runIdx++;
+      t += 10;
+      const c = ctx(pick([30, 100, 300]), pick(states));
+      const over = { run_idx: runIdx, enc_idx: rnd() < 0.1 ? 1 : 0, t_ms: t, player_id: rnd() < 0.1 ? 'p2' : 'p1' };
+      const kind = Math.floor(rnd() * 5);
+      if (kind === 0) events.push(ev('player.action', { actionType: pick(['light', 'heavy']) }, { ...c, ...over } as never));
+      else if (kind === 1) events.push(ev('player.dodge', {}, { ...c, ...over } as never));
+      else if (kind === 2) events.push(ev('player.defense', { label: pick(['block', 'parry', 'retreat', 'dodge']) }, { ...c, ...over } as never));
+      else if (kind === 3) events.push(ev('enemy.attack_start', { kind: 'swing' }, { ...c, ...over } as never));
+      else events.push(ev('player.cancel', { by: 'move' }, { ...c, ...over } as never));
+    }
+    const t1 = new ResponseTracker('p1', [2]);
+    const live = orderEvents(events).map((e) => t1.push(e)).filter((d): d is ResponseDecision => d !== null);
+    expect(live.length).toBeGreaterThan(20);
+    expect(live).toEqual(responseDecisionsOf(events, 'p1', [2]));
   });
 });

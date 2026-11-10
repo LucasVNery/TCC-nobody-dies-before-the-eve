@@ -48,7 +48,9 @@ function contextOf(e: LoggedEvent): ResponseContext | undefined {
 }
 
 /**
- * The player's response decisions in log order, excluding empty runs and events without combat context.
+ * Incremental extraction of the player's response decisions. Events must be pushed already in log order,
+ * one at a time; each push yields at most one decision (null when the event is not a decision).
+ * Excludes other players, empty runs and events without combat context.
  *
  * block/parry/retreat only exist as outcomes (player.defense), stamped after the enemy already reacted
  * (a parry leaves the enemy `recovering`). So their context is taken from the enemy.attack_start that
@@ -56,48 +58,64 @@ function contextOf(e: LoggedEvent): ResponseContext | undefined {
  * outcome's own context is the fallback. A retreat whose attack window already holds a player.dodge is
  * the same reaction counted twice and is dropped.
  */
+export class ResponseTracker {
+  private readonly skip: ReadonlySet<number>;
+  private scope = '';
+  private attackCtx: ResponseContext | undefined; // context of the attack_start not yet answered
+  private dodgedInWindow = false; // a player.dodge happened since that attack_start
+
+  constructor(
+    private readonly playerId: string,
+    emptyRuns: readonly number[] = [],
+  ) {
+    this.skip = new Set(emptyRuns);
+  }
+
+  push(e: LoggedEvent): ResponseDecision | null {
+    if (e.player_id !== this.playerId || this.skip.has(e.run_idx)) return null;
+    const key = `${e.run_idx}|${e.enc_idx}`;
+    if (key !== this.scope) {
+      this.scope = key;
+      this.attackCtx = undefined;
+      this.dodgedInWindow = false;
+    }
+    if (e.type === 'enemy.attack_start') {
+      this.attackCtx = contextOf(e);
+      this.dodgedInWindow = false;
+      return null;
+    }
+    const cls = classOf(e);
+    if (e.type === 'player.defense') {
+      // Any defense outcome (dodge included) closes the attack window.
+      const pending = this.attackCtx;
+      const dodged = this.dodgedInWindow;
+      this.attackCtx = undefined;
+      this.dodgedInWindow = false;
+      if (cls === undefined) return null;
+      if (cls === 'retreat' && dodged) return null;
+      const ctx = pending ?? contextOf(e);
+      if (ctx === undefined) return null;
+      return { runIdx: e.run_idx, encIdx: e.enc_idx, tMs: e.t_ms, cls, ctx };
+    }
+    if (cls === undefined) return null;
+    const ctx = contextOf(e);
+    if (ctx === undefined) return null;
+    if (cls === 'dodge') this.dodgedInWindow = true;
+    return { runIdx: e.run_idx, encIdx: e.enc_idx, tMs: e.t_ms, cls, ctx };
+  }
+}
+
+/** The player's response decisions in log order (orders the events, then feeds a ResponseTracker). */
 export function responseDecisionsOf(
   events: readonly LoggedEvent[],
   playerId: string,
   emptyRuns: readonly number[],
 ): ResponseDecision[] {
-  const skip = new Set(emptyRuns);
+  const tracker = new ResponseTracker(playerId, emptyRuns);
   const out: ResponseDecision[] = [];
-  let scope = '';
-  let attackCtx: ResponseContext | undefined; // context of the attack_start not yet answered
-  let dodgedInWindow = false; // a player.dodge happened since that attack_start
   for (const e of orderEvents(events)) {
-    if (e.player_id !== playerId || skip.has(e.run_idx)) continue;
-    const key = `${e.run_idx}|${e.enc_idx}`;
-    if (key !== scope) {
-      scope = key;
-      attackCtx = undefined;
-      dodgedInWindow = false;
-    }
-    if (e.type === 'enemy.attack_start') {
-      attackCtx = contextOf(e);
-      dodgedInWindow = false;
-      continue;
-    }
-    const cls = classOf(e);
-    if (e.type === 'player.defense') {
-      // Any defense outcome (dodge included) closes the attack window.
-      const pending = attackCtx;
-      const dodged = dodgedInWindow;
-      attackCtx = undefined;
-      dodgedInWindow = false;
-      if (cls === undefined) continue;
-      if (cls === 'retreat' && dodged) continue;
-      const ctx = pending ?? contextOf(e);
-      if (ctx === undefined) continue;
-      out.push({ runIdx: e.run_idx, encIdx: e.enc_idx, tMs: e.t_ms, cls, ctx });
-      continue;
-    }
-    if (cls === undefined) continue;
-    const ctx = contextOf(e);
-    if (ctx === undefined) continue;
-    if (cls === 'dodge') dodgedInWindow = true;
-    out.push({ runIdx: e.run_idx, encIdx: e.enc_idx, tMs: e.t_ms, cls, ctx });
+    const d = tracker.push(e);
+    if (d !== null) out.push(d);
   }
   return out;
 }
