@@ -376,3 +376,13 @@ describe('evaluateHypotheses, target resposta', () => {
     expect(r.numbers.chance).toBeCloseTo(3 / 9);
   });
 });
+
+describe('quartiles (IQR, descriptive)', () => {
+  it('uses linear interpolation and handles small inputs', async () => {
+    const { quartiles } = await import('./evaluate');
+    expect(quartiles([])).toBeNull();
+    expect(quartiles([5])).toEqual([5, 5]);
+    expect(quartiles([1, 2, 3, 4, 5])).toEqual([2, 4]);
+    expect(quartiles([4, 1, 3, 2])).toEqual([1.75, 3.25]);
+  });
+});

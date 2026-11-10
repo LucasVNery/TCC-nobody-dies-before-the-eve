@@ -144,11 +144,25 @@ function median(xs: readonly number[]): number | null {
   return s.length % 2 === 1 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
 }
 
+/** First and third quartile (linear interpolation, type 7); null when empty. Descriptive dispersion only. */
+export function quartiles(xs: readonly number[]): [number, number] | null {
+  if (xs.length === 0) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const at = (p: number): number => {
+    const pos = (s.length - 1) * p;
+    const lo = Math.floor(pos);
+    const hi = Math.ceil(pos);
+    return s[lo]! + (s[hi]! - s[lo]!) * (pos - lo);
+  };
+  return [at(0.25), at(0.75)];
+}
+
 const top1Acc = (steps: readonly StepScore[]): number => meanOf(steps, (s) => (s.top1Hit ? 1 : 0));
 const top3Acc = (steps: readonly StepScore[]): number => meanOf(steps, (s) => (s.top3Hit ? 1 : 0));
 const meanConf = (steps: readonly StepScore[]): number => meanOf(steps, (s) => s.confidence);
 
 const fmt = (x: number): string => x.toFixed(3);
+const fmtIqr = (q: [number, number] | null): string => (q === null ? 'IQR n/d' : `IQR ${fmt(q[0])} a ${fmt(q[1])}`);
 
 const stepsOf = (r: PlayerResult, model: string): readonly StepScore[] => r.scores[model] ?? [];
 
@@ -164,14 +178,14 @@ function styleMedian(
   results: readonly PlayerResult[],
   style: StyleId,
   value: (r: PlayerResult) => number | null,
-): { median: number | null; players: number } {
+): { median: number | null; players: number; iqr: [number, number] | null; values: number[] } {
   const xs: number[] = [];
   for (const r of results) {
     if (r.styleId !== style) continue;
     const v = value(r);
     if (v !== null) xs.push(v);
   }
-  return { median: median(xs), players: xs.length };
+  return { median: median(xs), players: xs.length, iqr: quartiles(xs), values: xs };
 }
 
 /** Median over all players of the P1 styles of a paired value (descriptive use only). */
@@ -205,6 +219,10 @@ function p1(results: readonly PlayerResult[], spec: TargetSpec): HypothesisRepor
     // symbol target: descriptive only (the pre-registered criterion uses A); response target: also required
     const b = styleMedian(results, style, (r) => diffVs(r, spec, spec.b));
     if (b.median !== null) numbers[`diffB.${style}`] = b.median;
+    if (b.iqr !== null) {
+      numbers[`diffB.${style}.q1`] = b.iqr[0];
+      numbers[`diffB.${style}.q3`] = b.iqr[1];
+    }
     if (a.median === null) {
       parts.push(`${style}: sem jogadores`);
       continue;
@@ -215,8 +233,14 @@ function p1(results: readonly PlayerResult[], spec: TargetSpec): HypothesisRepor
     if (ok) passing++;
     numbers[`diff.${style}`] = a.median;
     numbers[`players.${style}`] = a.players;
-    const bTxt = spec.bRequired ? `; contra B ${b.median === null ? 'n/d' : fmt(b.median)}` : '';
-    parts.push(`${style}: ${fmt(a.median)}${bTxt} (${a.players} jog.)${ok ? ' passa' : ''}`);
+    const above = a.values.filter((v) => v >= P1_MARGIN - EPS).length;
+    numbers[`above.${style}`] = above;
+    if (a.iqr !== null) {
+      numbers[`diff.${style}.q1`] = a.iqr[0];
+      numbers[`diff.${style}.q3`] = a.iqr[1];
+    }
+    const bTxt = spec.bRequired ? `; contra B ${b.median === null ? 'n/d' : fmt(b.median)} (${fmtIqr(b.iqr)})` : '';
+    parts.push(`${style}: ${fmt(a.median)} (${fmtIqr(a.iqr)}; ${above}/${a.players} réplicas ≥ ${P1_MARGIN})${bTxt}${ok ? ' passa' : ''}`);
   }
   numbers.stylesEvaluable = evaluable;
   numbers.stylesPassing = passing;
@@ -263,7 +287,11 @@ function p2(results: readonly PlayerResult[], spec: TargetSpec): HypothesisRepor
     if (ok) passing++;
     numbers[`gain.${style}`] = g.median;
     numbers[`players.${style}`] = g.players;
-    parts.push(`${style}: ${fmt(g.median)} (${g.players} jog.)${ok ? ' passa' : ''}`);
+    if (g.iqr !== null) {
+      numbers[`gain.${style}.q1`] = g.iqr[0];
+      numbers[`gain.${style}.q3`] = g.iqr[1];
+    }
+    parts.push(`${style}: ${fmt(g.median)} (${fmtIqr(g.iqr)}; ${g.players} jog.)${ok ? ' passa' : ''}`);
   }
   numbers.stylesEvaluable = evaluable;
   numbers.stylesPassing = passing;
@@ -283,9 +311,13 @@ function p3(results: readonly PlayerResult[], spec: TargetSpec): HypothesisRepor
   if (a.median === null) {
     return { id: 'P3', verdict: 'sem-dados', detail: `nenhum jogador ${P3_STYLE} com passos`, numbers: {} };
   }
-  const numbers = { diff: a.median, players: a.players };
+  const numbers: Record<string, number> = { diff: a.median, players: a.players };
+  if (a.iqr !== null) {
+    numbers.q1 = a.iqr[0];
+    numbers.q3 = a.iqr[1];
+  }
   const control = spec.bRequired ? 'A_ctx' : 'linha A';
-  const base = `${P3_STYLE}: top-1 N-grama − ${control}, mediana das réplicas = ${fmt(a.median)} (${a.players} jog.; limite ${P3_MAX_DIFF})`;
+  const base = `${P3_STYLE}: top-1 N-grama − ${control}, mediana das réplicas = ${fmt(a.median)} (${fmtIqr(a.iqr)}; ${a.players} jog.; limite ${P3_MAX_DIFF})`;
   if (a.median <= P3_MAX_DIFF + EPS) {
     return { id: 'P3', verdict: 'confirmada', detail: `${base}; controle negativo passa`, numbers };
   }
@@ -320,8 +352,9 @@ function p4(results: readonly PlayerResult[], spec: TargetSpec): HypothesisRepor
   if (m === null) {
     return { id: 'P4', verdict: 'sem-dados', detail: `nenhum jogador com ≥ ${minDecisions} decisões${cutTxt}`, numbers: {} };
   }
-  const numbers = { ece: m, players: eces.length };
-  const detail = `ECE do N-grama (10 faixas, por jogador${cutTxt}), mediana de ${eces.length} jogador(es) com ≥ ${minDecisions} decisões = ${fmt(m)} (limite ${P4_MAX_ECE})`;
+  const q = quartiles(eces)!;
+  const numbers = { ece: m, players: eces.length, q1: q[0], q3: q[1] };
+  const detail = `ECE do N-grama (10 faixas, por jogador${cutTxt}), mediana de ${eces.length} jogador(es) com ≥ ${minDecisions} decisões = ${fmt(m)} (${fmtIqr(q)}; limite ${P4_MAX_ECE})`;
   return { id: 'P4', verdict: m <= P4_MAX_ECE + EPS ? 'confirmada' : 'refutada', detail, numbers };
 }
 
@@ -357,13 +390,17 @@ function p5(results: readonly PlayerResult[], spec: TargetSpec): HypothesisRepor
     confDiff: cd,
     accDiffRun1: ad,
     players: confDiffs.length,
+    confDiffQ1: quartiles(confDiffs)![0],
+    confDiffQ3: quartiles(confDiffs)![1],
+    accDiffQ1: quartiles(accDiffs)![0],
+    accDiffQ3: quartiles(accDiffs)![1],
   };
   const lower = cd < -EPS;
   const notWorse = ad >= -P5_RUN1_ACC_SLACK - EPS;
   const aName = spec.bRequired ? 'A_ctx' : 'linha A';
   const detail =
-    `${confDiffs.length} jog.; confiança run 1 − depois (mediana) = ${fmt(cd)} (${lower ? 'menor' : 'NÃO menor'}); ` +
-    `top-1 N-grama − ${aName} na run 1 (mediana) = ${fmt(ad)} (folga ${P5_RUN1_ACC_SLACK}, ${notWorse ? 'ok' : 'pior'})`;
+    `${confDiffs.length} jog.; confiança run 1 − depois (mediana) = ${fmt(cd)} (${fmtIqr(quartiles(confDiffs))}; ${lower ? 'menor' : 'NÃO menor'}); ` +
+    `top-1 N-grama − ${aName} na run 1 (mediana) = ${fmt(ad)} (${fmtIqr(quartiles(accDiffs))}; folga ${P5_RUN1_ACC_SLACK}, ${notWorse ? 'ok' : 'pior'})`;
   return { id: 'P5', verdict: lower && notWorse ? 'confirmada' : 'refutada', detail, numbers };
 }
 
@@ -381,8 +418,8 @@ function p6(results: readonly PlayerResult[], spec: TargetSpec): HypothesisRepor
   return {
     id: 'P6',
     verdict: 'descritiva',
-    detail: `top-3 do N-grama na run 1, mediana de ${xs.length} jogador(es) = ${fmt(m)}; acaso = ${fmt(chance)}`,
-    numbers: { top3Run1: m, chance, players: xs.length },
+    detail: `top-3 do N-grama na run 1, mediana de ${xs.length} jogador(es) = ${fmt(m)} (${fmtIqr(quartiles(xs))}); acaso = ${fmt(chance)}`,
+    numbers: { top3Run1: m, chance, players: xs.length, q1: quartiles(xs)![0], q3: quartiles(xs)![1] },
   };
 }
 
