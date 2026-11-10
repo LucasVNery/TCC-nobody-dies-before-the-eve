@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Encounter } from './encounter';
 import { BossBrain } from '../boss/bossBrain';
+import { PredictiveBrain } from '../boss/predictive/predictiveBrain';
 import { BOSS_CONFIG } from '../boss/bossConfig';
 import type { Prng } from '../core/prng';
 
@@ -193,5 +194,45 @@ describe('Encounter boss-room near thresholds include the bigger body', () => {
     expect(r.brain).toBeCloseTo(r.anchorGap - 7, 6);
     const plain = seen(null, 100);
     expect(plain.brain).toBeCloseTo(plain.anchorGap, 9); // no bonus for the ordinary enemy
+  });
+});
+
+describe('Encounter predictive layer wiring', () => {
+  function run(withBrain: boolean) {
+    const e = new Encounter(
+      { x: 40, y: 0, width: 20, height: 20 },
+      { x: 100, y: 0, width: 20, height: 20 },
+    );
+    e.assaltante.configureBoss({ maxHp: BOSS_CONFIG.bossMaxHp, advanceMult: 1, bodyScale: 1 });
+    e.boss = new BossBrain({ barrageLevel: 0, prng: { next: () => 0.9, nextInt: () => 0 }, onBarrage: () => {} });
+    const queries: string[] = [];
+    if (withBrain) {
+      e.predictiveBoss = new PredictiveBrain({
+        predictor: { predict: (ctx: string) => { queries.push(ctx); return { top1: 'light', p1: 0.1, entropy: 3 }; } },
+        w: 0.5,
+        prng: { next: () => 0.9, nextInt: () => 0 },
+        setAdvice: () => {},
+        emit: () => {},
+      });
+    }
+    const trace: string[] = [];
+    for (let t = 0; t < 4000; t += STEP_MS) {
+      e.step(STEP_MS);
+      trace.push(`${e.assaltante.state}@${e.assaltante.position.x.toFixed(2)}`);
+    }
+    return { trace, queries };
+  }
+
+  it('steps the layer while the boss is free, and with a quiet layer the fight is unchanged', () => {
+    const off = run(false);
+    const on = run(true);
+    expect(on.queries.length).toBeGreaterThan(0);
+    expect(on.trace).toEqual(off.trace);
+  });
+
+  it('with the layer absent nothing is stepped (default null)', () => {
+    const e = new Encounter({ x: 40, y: 0, width: 20, height: 20 }, { x: 100, y: 0, width: 20, height: 20 });
+    expect(e.predictiveBoss).toBeNull();
+    expect(() => e.step(STEP_MS)).not.toThrow();
   });
 });

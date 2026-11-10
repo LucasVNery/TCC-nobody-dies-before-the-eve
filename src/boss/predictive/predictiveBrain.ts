@@ -1,0 +1,81 @@
+// Predictive boss (6a) orchestrator: queries the live predictor while the boss is free, decides, hands advice to the
+// boss controller and expires it. Pure of the engine: everything it touches comes through the options.
+import type { Prng } from '../../core/prng';
+import type { BossPredictionPayload } from '../../core/events';
+import { distBand } from '../../predictor/symbols';
+import type { BossAdvice } from './advice';
+import { PREDICTIVE, holdMaxMs, lead, tau, weightMult } from './curves';
+import type { LivePredictor } from './livePredictor';
+import { decide } from './policy';
+
+export interface PredictiveBrainOptions {
+  predictor: Pick<LivePredictor, 'predict'>;
+  /** Trust in the predictor, 0..1. */
+  w: number;
+  /** The layer's own PRNG: never the boss's, so the base boss draws stay bit-identical. */
+  prng: Prng;
+  setAdvice: (advice: BossAdvice | null) => void;
+  emit: (payload: BossPredictionPayload) => void;
+}
+
+export interface PredictiveBrainView {
+  bossFree: boolean;
+  distance: number;
+  playerBlocking: boolean;
+}
+
+export class PredictiveBrain {
+  private nowMs = 0;
+  private lastQueryMs: number | null = null;
+  private adviceAtMs: number | null = null;
+  private adviceHasChain = false;
+
+  constructor(private readonly opts: PredictiveBrainOptions) {}
+
+  step(stepMs: number, view: PredictiveBrainView): void {
+    this.expire(view.bossFree);
+    if (view.bossFree && (this.lastQueryMs === null || this.nowMs - this.lastQueryMs >= PREDICTIVE.queryMinMs)) {
+      this.lastQueryMs = this.nowMs;
+      this.query(view.distance);
+    }
+    this.nowMs += stepMs;
+  }
+
+  /** Clears the advice after predictionValidMs, or as soon as an attack pattern starts (the chain survives that). */
+  private expire(bossFree: boolean): void {
+    if (this.adviceAtMs === null) return;
+    const aged = this.nowMs - this.adviceAtMs >= PREDICTIVE.predictionValidMs;
+    if (aged || (!bossFree && !this.adviceHasChain)) {
+      this.adviceAtMs = null;
+      this.adviceHasChain = false;
+      this.opts.setAdvice(null);
+    }
+  }
+
+  private query(distance: number): void {
+    const { predictor, w, prng, setAdvice, emit } = this.opts;
+    const pred = predictor.predict(`${distBand(distance)}|neutral`);
+    const d = decide({ top1: pred.top1, p1: pred.p1, w, prng });
+    emit({
+      top1: pred.top1,
+      p1: pred.p1,
+      entropy: pred.entropy,
+      w,
+      tau: tau(w),
+      acted: d.acted,
+      move: [...d.counters],
+      deliberate_error: d.deliberateError,
+      used_class: d.usedClass,
+    });
+    if (!d.acted) return;
+    this.adviceAtMs = this.nowMs;
+    this.adviceHasChain = d.counters.includes('chain');
+    setAdvice({
+      counters: d.counters,
+      usedClass: d.usedClass,
+      lead: lead(w),
+      weightMult: weightMult(w),
+      holdMaxMs: holdMaxMs(w),
+    });
+  }
+}

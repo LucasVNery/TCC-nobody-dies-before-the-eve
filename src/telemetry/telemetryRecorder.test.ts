@@ -120,6 +120,19 @@ describe('TelemetryRecorder', () => {
     expect(barrage.ctx).toMatchObject({ e_hp: 160 });
   });
 
+  it('boss.prediction carries the boss ctx', () => {
+    const stack = makeStack();
+    stack.director.start();
+    stack.recorder.drain();
+    stack.encounter.bus.emit('boss.prediction', {
+      top1: 'dodge', p1: 0.8, entropy: 1.2, w: 0.5, tau: 0.6, acted: true, move: ['chain', 'tilt'],
+      deliberate_error: false, used_class: 'dodge',
+    });
+    const [pred] = ofType(stack.recorder.drain(), 'boss.prediction');
+    expect(pred).toMatchObject({ top1: 'dodge', acted: true, move: ['chain', 'tilt'], used_class: 'dodge' });
+    expect(pred.ctx).toMatchObject({ e_hp: 160 });
+  });
+
   it('a room.exit snapshot has no levels/applied fields', () => {
     const stack = makeStack();
     stack.director.start();

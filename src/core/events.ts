@@ -6,6 +6,8 @@ import type { ProfileSnapshotPayload } from '../profile/types';
 import type { ItemKind } from '../game/items';
 import type { AttackKind } from '../combat/eliteDefs';
 import type { BossAdaptRecord } from '../boss/types';
+import type { ResponseClass } from '../predictor/response';
+import type { Counter } from '../boss/predictive/policy';
 import type { WisdomTierId, EnemyTypeId } from '../enemy/wisdom';
 
 /**
@@ -100,6 +102,19 @@ export interface BossBarragePayload {
   level: number;
 }
 
+/** One query of the predictive boss layer (6a): what it predicted and what it did about it. */
+export interface BossPredictionPayload {
+  top1: ResponseClass;
+  p1: number;
+  entropy: number;
+  w: number;
+  tau: number;
+  acted: boolean;
+  move: Counter[];
+  deliberate_error: boolean;
+  used_class: ResponseClass | null;
+}
+
 export type GameEvents = {
   'opp.open': OppOpenPayload;
   'opp.close': OppClosePayload;
@@ -132,4 +147,5 @@ export type GameEvents = {
   'enemy.death': EmptyPayload;
   'boss.adapt': BossAdaptPayload;
   'boss.barrage': BossBarragePayload;
+  'boss.prediction': BossPredictionPayload;
 };

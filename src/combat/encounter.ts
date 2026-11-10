@@ -19,6 +19,7 @@ import { isPatientAttack } from './patience';
 import { ProjectileSystem } from './projectile';
 import { ItemSystem, ITEM } from '../game/items';
 import type { BossBrain } from '../boss/bossBrain';
+import type { PredictiveBrain } from '../boss/predictive/predictiveBrain';
 import { KitingDetector } from '../enemy/pressure';
 import { ARCHER_SIDESTEP_BAND_PX, type EnemyVariant } from './archerDefs';
 
@@ -35,6 +36,8 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
   readonly items: ItemSystem;
   /** Optional profile-driven boss brain; null keeps the plain elite behavior. */
   boss: BossBrain | null = null;
+  /** Optional predictive layer (6a), stepped with the same inputs as `boss`; null changes nothing. */
+  predictiveBoss: PredictiveBrain | null = null;
   /** Kiting level k of the current encounter (reset on every enemy respawn). */
   readonly kiting = new KitingDetector();
   /**
@@ -356,6 +359,7 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
         (this.assaltante.state === 'idle' || this.assaltante.state === 'chasing') &&
         !this.assaltante.isBarraging;
       this.boss.step(stepMs, { playerBlocking: this.player.isBlocking, playerSpeed, distance: distance - reachBonus, bossFree });
+      this.predictiveBoss?.step(stepMs, { bossFree, distance: distance - reachBonus, playerBlocking: this.player.isBlocking });
     }
     if (this.enemyTuningEnabled && this.boss === null) {
       this.kiting.step(stepMs, distance);
