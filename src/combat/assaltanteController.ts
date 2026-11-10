@@ -15,7 +15,7 @@ import { predictThreatMs, type ChaseTelegraphConfig, type ChaseTelegraphSnapshot
 import type { ThreatAssessor } from './patience';
 import { NEUTRAL_TUNING, PRESSURE_CONFIG, tuningFor, type EnemyTuning } from '../enemy/pressure';
 import { ARCHER, ARCHER_PROGRESS_EPSILON, ARCHER_RECOVERY_MS, type EnemyVariant } from './archerDefs';
-import { aimShot, archerCooldownMs, archerMove, canShoot, shotWindowMs } from './archerBehavior';
+import { aimShot, archerCooldownMs, archerMove, archerShotSpeed, canShoot, shotWindowMs } from './archerBehavior';
 
 /** The plain swing's telegraph; the real value logged as windows_ms.telegraph_swing. */
 export const TELEGRAPH_MS = ELITE_TELEGRAPH_MS.swing;
@@ -893,7 +893,7 @@ export class AssaltanteController implements ThreatAssessor {
     this.pendingShot = {
       origin: { x: this._position.x + this.width / 2, y: this._position.y + this.height / 2 },
       dir: { x: this._attackDirection.x, y: this._attackDirection.y },
-      speed: ARCHER.shotSpeed,
+      speed: archerShotSpeed(this._wisdom),
       damage: ARCHER.shotDamage,
       range: ARCHER.shotRange,
       windowMs,

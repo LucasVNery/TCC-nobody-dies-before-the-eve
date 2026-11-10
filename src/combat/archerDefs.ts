@@ -30,6 +30,8 @@ export const ARCHER = {
   dodgeWindowMaxMs: 800,
   /** Cooldown multiplier at W = 1 (−25%): cooldown = cooldownMs · (1 − (1 − wisdomCooldownMin) · W). */
   wisdomCooldownMin: 0.75,
+  /** Shot speed multiplier at W = 1 (ceiling): speed = shotSpeed · (1 + (wisdomShotSpeedMax − 1) · W); 600 px/s at W = 1. */
+  wisdomShotSpeedMax: 2,
 } as const;
 
 /** Short pause after the shot (no punish window: the archer is not a melee target to punish). */

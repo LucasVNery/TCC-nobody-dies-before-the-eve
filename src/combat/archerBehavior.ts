@@ -45,6 +45,12 @@ export function archerCooldownMs(w: number): number {
   return c === 0 ? ARCHER.cooldownMs : ARCHER.cooldownMs * (1 - (1 - ARCHER.wisdomCooldownMin) * c);
 }
 
+/** Shot speed (px/s) at wisdom `w` (clamped to [0,1]): 300 at W = 0, rising linearly to the ceiling (600) at W = 1. */
+export function archerShotSpeed(w: number): number {
+  const c = clamp01(w);
+  return ARCHER.shotSpeed * (1 + (ARCHER.wisdomShotSpeedMax - 1) * c);
+}
+
 /**
  * Aim from `origin` at a target at `target` moving at `targetVel` (px/s). The lead is `w` (clamped) times
  * the target's travel during the straight-line flight time, so W = 0 aims at where the target is now and
@@ -61,11 +67,11 @@ export function aimShot(
   const lead = clamp01(w);
   let aim = target;
   if (lead > 0) {
-    const t = Math.hypot(target.x - origin.x, target.y - origin.y) / ARCHER.shotSpeed;
+    const t = Math.hypot(target.x - origin.x, target.y - origin.y) / archerShotSpeed(w);
     aim = { x: target.x + targetVel.x * t * lead, y: target.y + targetVel.y * t * lead };
   }
   const v = { x: aim.x - origin.x, y: aim.y - origin.y };
-  return { dir: unitOr(v, fallbackDir), flightMs: (Math.hypot(v.x, v.y) / ARCHER.shotSpeed) * 1000 };
+  return { dir: unitOr(v, fallbackDir), flightMs: (Math.hypot(v.x, v.y) / archerShotSpeed(w)) * 1000 };
 }
 
 /** Dodge window of a shot: its flight time, clamped to [dodgeWindowMinMs, dodgeWindowMaxMs]. */

@@ -5,7 +5,7 @@ import type { GameEvents } from '../core/events';
 import { OpportunitySystem } from '../opportunity/opportunitySystem';
 import { AssaltanteController } from './assaltanteController';
 import { ARCHER } from './archerDefs';
-import { archerMove, archerCooldownMs, aimShot, shotWindowMs, canShoot } from './archerBehavior';
+import { archerMove, archerCooldownMs, archerShotSpeed, aimShot, shotWindowMs, canShoot } from './archerBehavior';
 import { ARENA_BOUNDS, ASSALTANTE_CHASE_SPEED, ASSALTANTE_MAX_HP, DASH_DISTANCE, PROJECTILE } from './movementDefs';
 import { DODGE } from './actionDefs';
 import type { Vec2 } from './types';
@@ -81,6 +81,22 @@ describe('archerBehavior — pure decisions', () => {
     expect(archerCooldownMs(Number.NaN)).toBe(1800);
   });
 
+  it('shot speed is 300 px/s at W=0 and rises linearly to the 600 px/s ceiling at W=1', () => {
+    expect(archerShotSpeed(0)).toBe(300);
+    expect(archerShotSpeed(0.5)).toBeCloseTo(450, 9);
+    expect(archerShotSpeed(1)).toBeCloseTo(600, 9);
+    expect(archerShotSpeed(5)).toBeCloseTo(600, 9); // clamped: never above the ceiling
+    expect(archerShotSpeed(-1)).toBe(300);
+    expect(archerShotSpeed(Number.NaN)).toBe(300);
+  });
+
+  it('a faster shot shortens the flight time to the aim point', () => {
+    const slow = aimShot({ x: 0, y: 0 }, { x: 300, y: 0 }, { x: 0, y: 0 }, 0, { x: 1, y: 0 });
+    const fast = aimShot({ x: 0, y: 0 }, { x: 300, y: 0 }, { x: 0, y: 0 }, 1, { x: 1, y: 0 });
+    expect(slow.flightMs).toBeCloseTo(1000, 6);
+    expect(fast.flightMs).toBeCloseTo(500, 6);
+  });
+
   it('W=0 aims at the current position, W=1 leads the moving target', () => {
     const origin = { x: 0, y: 0 };
     const target = { x: 270, y: 0 };
@@ -89,9 +105,9 @@ describe('archerBehavior — pure decisions', () => {
     expect(plain.dir).toEqual({ x: 1, y: 0 });
     expect(plain.flightMs).toBeCloseTo(900, 9);
     const lead = aimShot(origin, target, vel, 1, { x: 1, y: 0 });
-    // aim point = target + vel · 0.9 s ≈ (270, 157.5)
-    expect(lead.dir.y).toBeGreaterThan(0.4);
-    expect(lead.dir.y / lead.dir.x).toBeCloseTo(157.5 / 270, 6);
+    // at W=1 the shot flies at 600 px/s: lead time 270/600 = 0.45 s, aim point = target + vel · 0.45 s = (270, 78.75)
+    expect(lead.dir.y).toBeGreaterThan(0.25);
+    expect(lead.dir.y / lead.dir.x).toBeCloseTo(78.75 / 270, 6);
   });
 
   it('dodge window is the flight time clamped to 350..800 ms', () => {
