@@ -93,6 +93,14 @@ export class ResponseTracker {
       this.dodgedInWindow = false;
       return null;
     }
+    // A denied dash is the player's intent to dash: a dodge decision. It leaves the attack window untouched
+    // (attackCtx / dodgedInWindow), so a later retreat keeps the attack_start context; only a real dodge drops it.
+    if (e.type === 'player.stamina_denied') {
+      if (e.action !== 'dodge') return null;
+      const ctx = contextOf(e);
+      if (ctx === undefined) return null;
+      return { runIdx: e.run_idx, encIdx: e.enc_idx, tMs: e.t_ms, cls: 'dodge', ctx };
+    }
     const cls = classOf(e);
     if (e.type === 'player.defense') {
       // Any defense outcome (dodge included) closes the attack window.

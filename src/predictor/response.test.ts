@@ -161,6 +161,36 @@ describe('ResponseTracker', () => {
     expect(d.map((x) => x.cls)).toEqual(['dodge']);
   });
 
+  it('denied dash is a dodge decision with the event context', () => {
+    const d = run([ev('player.stamina_denied', { action: 'dodge' }, ctx(50, 'attacking', 10) as never)]);
+    expect(d.map((x) => [x.cls, x.ctx])).toEqual([['dodge', 'near|telegraph|empty']]);
+  });
+
+  it('denied block and denied attacks are not decisions', () => {
+    const d = run([
+      ev('player.stamina_denied', { action: 'block' }, ctx(50, 'attacking', 10) as never),
+      ev('player.stamina_denied', { action: 'light_1' }, ctx(50, 'attacking', 10) as never),
+    ]);
+    expect(d).toEqual([]);
+  });
+
+  it('denied dash without p_stam is ignored', () => {
+    const t = new ResponseTracker('p1');
+    expect(t.push(ev('player.stamina_denied', { action: 'dodge' }, { ctx: { dist: 50, e_state: 'attacking' } } as never))).toBeNull();
+  });
+
+  it('denied dash keeps the attack window: retreat still emitted with attack_start ctx', () => {
+    const d = run([
+      ev('enemy.attack_start', { kind: 'swing' }, ctx(50, 'attacking', 150) as never),
+      ev('player.stamina_denied', { action: 'dodge' }, ctx(50, 'attacking', 10) as never),
+      ev('player.defense', { label: 'retreat' }, ctx(300, 'recovering', 10) as never),
+    ]);
+    expect(d.map((x) => [x.cls, x.ctx])).toEqual([
+      ['dodge', 'near|telegraph|empty'],
+      ['retreat', 'near|telegraph|ok'],
+    ]);
+  });
+
   it('encounter or run change resets the state', () => {
     const d = run([
       ev('enemy.attack_start', { kind: 'swing' }, ctx(50, 'attacking') as never),
