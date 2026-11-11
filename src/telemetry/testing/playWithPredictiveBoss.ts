@@ -27,6 +27,8 @@ export interface PredictivePlayOptions {
   runsPerSession?: number;
   /** A session stops early when a run lasts this long. */
   runCapMs?: number;
+  /** The boss room; default DEMO_BOSS (demo config after one encounter). */
+  boss?: TelemetryStackOptions['boss'];
 }
 
 /**
@@ -35,7 +37,7 @@ export interface PredictivePlayOptions {
  * Returns the whole accumulated log.
  */
 export function playWithPredictiveBoss(styleId: StyleId, opts: PredictivePlayOptions = {}): LoggedEvent[] {
-  const { predictiveBoss, seed = 4242, sessions = 3, runsPerSession = 2, runCapMs = 120_000 } = opts;
+  const { predictiveBoss, seed = 4242, sessions = 3, runsPerSession = 2, runCapMs = 120_000, boss = DEMO_BOSS } = opts;
   const agentIndex = STYLE_IDS.indexOf(styleId);
   const playerId = `agent-${styleId}`;
   const history: LoggedEvent[] = [];
@@ -55,7 +57,7 @@ export function playWithPredictiveBoss(styleId: StyleId, opts: PredictivePlayOpt
       onRunEnd: () => {
         runEnded = true;
       },
-      boss: DEMO_BOSS,
+      boss,
       history,
       ...(predictiveBoss !== undefined ? { predictiveBoss } : {}),
     });

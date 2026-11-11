@@ -318,8 +318,8 @@ describe('TelemetryRecorder', () => {
 
 describe('game version', () => {
   it('declares the current game version', () => {
-    expect(GAME_VERSION).toBe('0.0.9'); // bumped for the predictive boss
-    expect(CONFIG_VERSION).toBe('0.0.9-c1'); // bumped for the predictive boss (PREDICTIVE curves)
+    expect(GAME_VERSION).toBe('0.0.10'); // bumped for the predictive boss
+    expect(CONFIG_VERSION).toBe('0.0.10-c1'); // bumped for the predictive boss (PREDICTIVE curves)
   });
 
   it('windowsMs carries the nine window values (swing telegraph from ELITE_TELEGRAPH_MS)', () => {
@@ -332,8 +332,8 @@ describe('game version', () => {
 
   it('the shared session.start payload has config_version and windows_ms', () => {
     const p = sessionStartPayload('2026-10-29T00:00:00.000Z', true);
-    expect(p.config_version).toBe('0.0.9-c1'); // bumped for the predictive boss
-    expect(p.game_version).toBe('0.0.9');
+    expect(p.config_version).toBe('0.0.10-c1'); // bumped for the predictive boss
+    expect(p.game_version).toBe('0.0.10');
     expect(p.windows_ms).toEqual(windowsMs());
     expect(p.persistent).toBe(true);
   });

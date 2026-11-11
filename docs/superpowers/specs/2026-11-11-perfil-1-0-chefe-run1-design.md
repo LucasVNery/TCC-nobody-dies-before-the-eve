@@ -124,3 +124,44 @@ Nenhuma do autor pendente. O ritmo exato da barragem (golpes por segundo reais) 
   avaliador offline do 5b com as novas classes e o contexto de 27 faz parte desta entrega.
 - **Testes de run 1:** montados com os agentes V0 congelados; se a evidência mínima não for atingida na primeira luta,
   o teste fixa justamente que o chefe não adapta (e usa uma configuração de demonstração para exercitar o caminho).
+
+## 8. Resultados da validação (2026-11-11, versão 0.0.10)
+
+### 8.1 Teste de sistema da run 1 (`src/boss/predictive/run1System.test.ts`)
+
+Agentes V0 congelados, seed 4242, uma sessão de duas runs, `predictiveBoss: {}` (modo perfil). O `playWithPredictiveBoss` ganhou a opção `boss` (padrão: demo após 1 encontro).
+
+- **Evasivo, demo após 5 encontros (run cap 300 s):** a primeira luta tem `boss.adapt` com `provisional: true` (nível 0,75, `far`). É a única variante que atinge a evidência mínima (8 rótulos e 20 s perto) na luta 1, como já medido em `bossSystem.test.ts`.
+- **Bloqueador (demo após 1 encontro) e evasivo após 1 encontro:** não atingem a evidência mínima na luta 1; nenhuma `boss.adapt`, nenhum `NaN`. Decisão do controlador: não forçar o bloqueador a adaptar; o teste fixa o que é verdade.
+- **W efetivo:** todo `boss.prediction` tem `w` entre 0,65 (piso) e cerca de 0,77.
+- **Justiça nos logs:** avanço ≤ 1,4×, telegrafia nunca menor que a base (janelas de esquiva e golpes que acertam), no máximo 2 `boss.adapt` por entrada. Nenhuma `boss.barrage` disparou nestes logs (o hábito de defesa não qualifica na luta 1), então o limite de 3000 ms da rajada é verificado por construção abaixo e pelo teste de `BossBrain`.
+- **Inimigos comuns na run 1:** o log antes do primeiro `boss.entry` é idêntico, evento a evento, com e sem a camada preditiva. Sem divergência (o stack do teste não liga `enemies.wisdom`; em jogo, a sabedoria dos comuns só muda a partir da run 2).
+
+### 8.2 Duração da rajada por nível do hábito
+
+| Nível do hábito | Golpes | Rajada |
+|---|---|---|
+| 0 | 3 | 2112 ms |
+| 0,75 (provisório) | 3 | 1888 ms |
+| 1 | 4 | 2432 ms |
+
+(Valores medidos na implementação da tarefa 6; o teste de sistema usa o limite de golpes x (600 ms + pausa) ≤ 3000 ms.) O ritmo de 2 a 3 golpes por segundo que o autor mencionou não é alcançável sem encurtar a telegrafia: o teto é de 1,67 golpes/s (golpe de 600 ms), dentro da opção (c) da decisão 8 do autor; a rajada fica entre 1 e 3 s.
+
+### 8.3 Avaliador offline (5b) com estamina e dash negado
+
+`npm run preditor -- --players 20 --runs 30 --runs-per-session 10 --cap-ms 600000 --seed 20261108 --out experiments/preditor/out/run4-estamina-1f04f1f` (mesma configuração da `run3-com-metricas`; 149 s). Saída git-ignorada em `experiments/preditor/out/run4-estamina-1f04f1f/`. O número de decisões é idêntico (269315 no alvo de resposta, 450830 no de símbolo): os agentes sintéticos não geram dash negado que o rastreador conte como decisão nova, então a diferença vem só do contexto de 27.
+
+Alvo de resposta (primário), run 3 (0.0.8, 9 contextos) contra run 4 (0.0.10, 27 contextos):
+
+| Estilo | top-1 N-grama run 3 | run 4 | N-grama − A_ctx run 3 | run 4 |
+|---|---|---|---|---|
+| agressivo | 0,516 | 0,495 | −0,052 | −0,056 |
+| evasivo | 0,884 | 0,881 | 0,084 | 0,067 |
+| bloqueador | 0,636 | 0,627 | −0,028 | −0,032 |
+| paciente | 0,654 | 0,651 | 0,108 | 0,106 |
+| variado | 0,371 | 0,352 | 0,072 | 0,058 |
+| repetitivo | 0,791 | 0,780 | −0,002 | −0,003 |
+
+Hipóteses (alvo de resposta): P1' refutada nas duas (2 de 4 estilos; mediana evasivo 0,085 contra 0,066, paciente 0,108 contra 0,109, repetitivo −0,003 contra −0,005, bloqueador −0,029 contra −0,029); P2' confirmada nas duas; P3' confirmada nas duas (aleatório 0,022 contra 0,009); P4' confirmada nas duas, mas a margem encolheu (ECE 0,088 contra 0,098, limite 0,10); P5' confirmada (confiança run 1 menos depois −0,030 contra −0,084); P6' descritiva (top-3 na run 1: 0,840 contra 0,837, acaso 0,333). **Nenhum veredito mudou.** Alvo secundário (símbolo): números e vereditos idênticos aos da run 3 (P1 e P2 confirmadas, P3 e P4 refutadas).
+
+Leitura: triplicar os contextos custa um pouco de acurácia (menos dado por contexto; ~0,01 a 0,02 de top-1, mais no evasivo) e de calibração, sem mudar nenhuma conclusão; o ganho esperado (separar o dash sem estamina) só aparece com jogadores que insistem no dash negado, que os agentes sintéticos não fazem. Os agentes são estacionários e sem aprendizado (limitação conhecida).

@@ -7,8 +7,8 @@ describe('dash cooldown and versions', () => {
     expect(DODGE.cooldownMs).toBe(2500);
     expect(windowsMs().dodge_cooldown).toBe(2500);
   });
-  it('carries the 0.0.9 versions', () => {
-    expect(GAME_VERSION).toBe('0.0.9');
-    expect(CONFIG_VERSION).toBe('0.0.9-c1');
+  it('carries the 0.0.10 versions', () => {
+    expect(GAME_VERSION).toBe('0.0.10');
+    expect(CONFIG_VERSION).toBe('0.0.10-c1');
   });
 });

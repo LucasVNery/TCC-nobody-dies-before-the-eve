@@ -4,7 +4,7 @@ import { createContextNgram } from '../../predictor/contextual';
 import { RESPONSE_CLASSES } from '../../predictor/response';
 import { LivePredictor } from './livePredictor';
 
-const V = '0.0.9';
+const V = '0.0.10';
 let seq = 0;
 function ev(type: string, extra: Record<string, unknown> = {}, over: Record<string, unknown> = {}): LoggedEvent {
   return {
