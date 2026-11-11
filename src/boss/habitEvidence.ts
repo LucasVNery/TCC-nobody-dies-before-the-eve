@@ -43,6 +43,7 @@ export class HabitEvidence {
     this.config = opts.config ?? BOSS_CONFIG;
   }
 
+  /** Vestigial: the facedBoss gate no longer limits adaptation (kept for compatibility). */
   /** A boss battle counts only if its run was not abandoned; dying or winning in it both count. */
   get facedBoss(): boolean {
     for (const r of this.byRun.values()) if (r.inBoss && !r.abandoned) return true;

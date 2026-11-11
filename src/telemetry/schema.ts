@@ -18,7 +18,8 @@ export const GAME_VERSION = '0.0.10';
 
 /**
  * Configuration revision, written into every session.start next to windows_ms and enemy_config
- * (0.0.8-c1: enemy wisdom — WISDOM_TIERS and PRESSURE_CONFIG; 0.0.10-c1: predictive boss — PREDICTIVE curves).
+ * (0.0.8-c1: enemy wisdom — WISDOM_TIERS and PRESSURE_CONFIG; 0.0.9-c1: predictive boss — PREDICTIVE curves;
+ * 0.0.10-c1: boss in run 1 — 27-context predictor, provisional habits, W floor, faster barrage).
  */
 export const CONFIG_VERSION = '0.0.10-c1';
 

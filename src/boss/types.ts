@@ -17,6 +17,7 @@ export interface BossAdaptRecord {
 }
 
 export interface BossPlan {
+  /** Vestigial: always true now that the facedBoss gate is gone (kept for compatibility). */
   gateOpen: boolean;
   levels: HabitLevels;
   /** Active responses only (at most 2). */

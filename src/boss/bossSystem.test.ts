@@ -81,7 +81,10 @@ describe('profile-to-boss system with synthetic agents (seed 4242, BOSS_CONFIG_D
       const first = fights(events)[0];
       provisionalInFirstFight += first.adapts.filter((a) => a.provisional === true).length;
       // Measured (seed 4242): only the evasivo variant that fights the boss after 5 encounters reaches the minimum
-      // evidence (far) in its first fight; bloqueador and the rest do not, so they correctly do not adapt there.
+      // evidence (far) in its first fight; the others do not adapt there (the evasivo-after-1 is short of evidence; the
+      // bloqueador has evidence but parry does not count toward passive_defense, see run1System.test.ts).
+      // The level >= 0.75 check below holds by today's measurement, not by design: with DEMO enterRuns 1 a
+      // confirmed 0.2/0.6 level could be legitimate.
       // Whatever adapts in fight 1 stays within the caps; the 0.75 provisional level is asserted below.
       for (const a of first.adapts) {
         expect(a.level, id).toBeGreaterThanOrEqual(BOSS_CONFIG_DEMO.provisionalLevel);

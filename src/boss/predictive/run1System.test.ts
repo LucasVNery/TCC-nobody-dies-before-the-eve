@@ -4,8 +4,10 @@
 //  - DEMO1: BOSS_CONFIG_DEMO after one encounter (the helper default);
 //  - DEMO5: BOSS_CONFIG_DEMO after five encounters, the only variant that gives the evasivo enough evidence (>= 8
 //    labels and >= 20 s near) in fight 1 (measured in bossSystem.test.ts, same seed).
-// Controller ruling: the bloqueador is NOT forced to adapt. Measured: under both rooms it never reaches the minimum
-// evidence in fight 1, so its boss does not adapt (asserted below as the "no evidence" case).
+// Controller ruling: the bloqueador is NOT forced to adapt. Measured: it does reach the minimum evidence in fight 1
+// (demo1 run 0: 12 labels, 23.6 s near), but passive_defense fails because habits.ts counts only block (not parry)
+// against blockShareMin 0.6 and it splits its guard ~50/50 (share 0.42-0.53); lowering the minimum evidence would
+// change nothing. Whether a parry should count is an open author decision (spec section 6, D2).
 import { describe, it, expect } from 'vitest';
 import { ELITE, ELITE_TELEGRAPH_MS } from '../../combat/eliteDefs';
 import { LONG_LUNGE, LUNGE } from '../../combat/movementDefs';
@@ -168,8 +170,9 @@ describe('boss in run 1 with synthetic agents (seed 4242, one session of two run
   });
 
   it('(c) without minimum evidence nothing adapts and nothing is NaN', () => {
-    // Measured: the bloqueador (demo1) and the evasivo after one encounter never reach 8 labels and 20 s near in
-    // fight 1, so no boss.adapt is emitted. The layer still queries (it learns from the run), with finite values.
+    // Measured: the evasivo after one encounter is really short of evidence (13 s near, 1 label); the bloqueador has
+    // enough evidence but its habit share fails (parry not counted, see header). Either way no boss.adapt is emitted.
+    // The layer still queries (it learns from the run), with finite values.
     for (const setup of ['bloqueador-demo1', 'evasivo-demo1'] as const) {
       const events = played(setup, true);
       expect(fights(events).length, setup).toBeGreaterThan(0);
@@ -188,8 +191,9 @@ describe('boss in run 1 with synthetic agents (seed 4242, one session of two run
 
   it('(d) the common enemies of the run follow the base: the log before the boss entry equals the one without the layer', () => {
     // Everything before the first boss.entry (the common encounters of run 1) is identical with and without the
-    // predictive layer. No divergence found: the stack here is built without `enemies.wisdom`, so common enemies
-    // stay at the base; the layer only acts inside the boss room (own PRNG).
+    // predictive layer. No divergence found. The stack here is built without `enemies.wisdom`, so this only shows
+    // that the predictive layer does not alter common enemies (it acts inside the boss room, own PRNG); in the real
+    // game enemy wisdom is on and already tunes the third common encounter of run 1 (spec section 6, D1).
     for (const setup of ['evasivo-demo5', 'bloqueador-demo1'] as const) {
       const [a, b] = [played(setup, true), played(setup, false)];
       const [ia, ib] = [a.findIndex(isEntry), b.findIndex(isEntry)];

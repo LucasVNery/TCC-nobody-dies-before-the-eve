@@ -38,7 +38,7 @@ export interface TelemetryStackOptions {
   /**
    * Opt-in predictive boss (6a); only takes effect with `boss`. A LivePredictor is rebuilt from `history` (current
    * game version only) and trained on the live log; at each boss room entry the RunDirector reads W once (`'profile'`,
-   * the default: computeWisdom of the live profile; or a fixed number), clamps and freezes it for the fight.
+   * the default: bossWisdom of the live profile, i.e. computeWisdom with the 0.65 floor; or a fixed number), clamps and freezes it for the fight.
    * Independent of `enemies.wisdom`. Absent: no layer, no boss.prediction, log identical.
    */
   predictiveBoss?: { wisdom?: 'profile' | number };

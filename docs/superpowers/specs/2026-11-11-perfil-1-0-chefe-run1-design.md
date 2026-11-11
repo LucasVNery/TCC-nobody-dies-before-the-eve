@@ -102,7 +102,16 @@ campo de provisório. Os dados antigos continuam legíveis (a estamina está em 
 
 ## 6. Perguntas em aberto
 
-Nenhuma do autor pendente. O ritmo exato da barragem (golpes por segundo reais) sai da medição na implementação.
+Decisões do autor levantadas na revisão final:
+
+- **D1.** Travar a sabedoria dos inimigos comuns para run >= 2 no código, ou aceitar que o terceiro encontro comum da run 1 já vem calibrado (comportamento anterior a esta branch).
+- **D2.** O aparo deve contar como defesa frequente para `passive_defense` (por exemplo, parcela = (block+parry)/ativo)? Hoje só block/ativo conta, e o bloqueador (guarda ~50/50) nunca qualifica.
+- **D3.** Níveis provisório e confirmado combinam por máximo: um 0,75 provisório sobrepõe um 0,2 ou 0,6 confirmado quando a run atual qualifica (o texto de §4.2 sugere outra leitura).
+- **D4.** A pressão combinada da run 1 (avanço 1,3x + recarga de dash 3625 ms + encadeamento em W 0,65, τ ~0,54, erro 17,5%; barragem no teto de 50%) precisa de playtest humano; agentes sintéticos não a mostram.
+- **D5.** Dash negado sem debounce: cada aperto é uma decisão `dodge` própria (`response.ts:98-104`).
+- **D6.** P4' com ECE 0,098 contra o limite 0,10: margem fina.
+
+O ritmo exato da barragem (golpes por segundo reais) sai da medição na implementação.
 
 ## 7. Chamadas minhas
 
@@ -132,10 +141,12 @@ Nenhuma do autor pendente. O ritmo exato da barragem (golpes por segundo reais) 
 Agentes V0 congelados, seed 4242, uma sessão de duas runs, `predictiveBoss: {}` (modo perfil). O `playWithPredictiveBoss` ganhou a opção `boss` (padrão: demo após 1 encontro).
 
 - **Evasivo, demo após 5 encontros (run cap 300 s):** a primeira luta tem `boss.adapt` com `provisional: true` (nível 0,75, `far`). É a única variante que atinge a evidência mínima (8 rótulos e 20 s perto) na luta 1, como já medido em `bossSystem.test.ts`.
-- **Bloqueador (demo após 1 encontro) e evasivo após 1 encontro:** não atingem a evidência mínima na luta 1; nenhuma `boss.adapt`, nenhum `NaN`. Decisão do controlador: não forçar o bloqueador a adaptar; o teste fixa o que é verdade.
+- **Evasivo após 1 encontro:** realmente falta evidência (13 s perto, 1 rótulo); nenhuma `boss.adapt`, nenhum `NaN`.
+- **Bloqueador (demo após 1 encontro):** a evidência mínima é atingida (run 0: dodge 1, block 5, parry 6, 23,6 s perto, 12 rótulos; com o `BOSS_CONFIG` real após 3 encontros: block 19, parry 18, dodge 2, 78 s perto). O `passive_defense` falha porque `habits.ts` (linhas 47-48) conta só block/ativo contra `blockShareMin` 0,6, e o bloqueador reparte a guarda cerca de 50/50 entre bloqueio e aparo (parcela 0,42 a 0,53). Baixar a evidência mínima não mudaria nada para o bloqueador. Se o aparo deve contar para `passive_defense` é decisão do autor em aberto (§6, D2). Decisão do controlador: não forçar o bloqueador a adaptar; o teste fixa o que é verdade.
 - **W efetivo:** todo `boss.prediction` tem `w` entre 0,65 (piso) e cerca de 0,77.
 - **Justiça nos logs:** avanço ≤ 1,4×, telegrafia nunca menor que a base (janelas de esquiva e golpes que acertam), no máximo 2 `boss.adapt` por entrada. Nenhuma `boss.barrage` disparou nestes logs (o hábito de defesa não qualifica na luta 1), então o limite de 3000 ms da rajada não é exercitado por estes logs; ele é medido em milissegundos em `src/combat/assaltanteController.boss.test.ts`, que aciona o controlador real com golpes de `barrageParams` e pausa de `barragePauseMs` nos níveis 0, 0,75 e 1 e verifica telegrafia intacta, golpes sem sobreposição e rajada entre 1000 e 3000 ms.
-- **Inimigos comuns na run 1:** o log antes do primeiro `boss.entry` é idêntico, evento a evento, com e sem a camada preditiva. Sem divergência (o stack do teste não liga `enemies.wisdom`; em jogo, a sabedoria dos comuns só muda a partir da run 2).
+- **Inimigos comuns na run 1:** o log antes do primeiro `boss.entry` é idêntico, evento a evento, com e sem a camada preditiva. Sem divergência (o stack do teste não liga `enemies.wisdom`, então isto mostra apenas que a camada preditiva não altera os inimigos comuns). No jogo real a sabedoria dos comuns **não** espera a run 2: o `sessionController` liga `enemies: { wisdom: { source: 'profile' } }` e o `computeWisdom` é lido no início de todo encontro comum (`runDirector.ts`); a confiança dos traços fica diferente de zero após a primeira fronteira de sala, e com o chefe após 3 encontros o terceiro encontro comum da run 1 já tem W > 0 (medido: W = 0, 0, depois 0,434 no evasivo e 0,617 no bloqueador, faixas Espertinho e Astuto). Isto já existia antes desta branch (ver D1 em §6).
+- **Dash negado fora de telegrafia:** dashes negados com o inimigo parado ou perseguindo são treinados em `*|neutral|empty`, contexto que o chefe nunca consulta (ele sempre consulta `telegraph`); só os apertos durante uma telegrafia alimentam a contramedida B (coerente com a D1 do design 5b).
 
 ### 8.2 Duração da rajada por nível do hábito
 

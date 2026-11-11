@@ -320,8 +320,8 @@ export class RunDirector {
   /**
    * Boss setup on the enemy endEncounter just respawned. The plan is read once
    * and its levels stay frozen for the whole fight. Logs, in order:
-   * profile.snapshot{at:'boss.entry'} (always: it is what opens the gate for
-   * later runs), then one boss.adapt per active response.
+   * profile.snapshot{at:'boss.entry'} (always, the boss-entry profile
+   * snapshot; the old facedBoss gate no longer depends on it), then one boss.adapt per active response.
    */
   private enterBossRoom(): void {
     const { encounter } = this.opts;
