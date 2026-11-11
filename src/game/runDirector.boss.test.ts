@@ -8,6 +8,7 @@ import { DODGE } from '../combat/actionDefs';
 import type { PlayerController } from '../combat/playerController';
 import { RunDirector, PLAYER_START } from './runDirector';
 import type { GameEvents } from '../core/events';
+import { dashCooldownMs } from '../boss/responses';
 import { BOSS_CONFIG, type BossConfig } from '../boss/bossConfig';
 import type { BossAdaptRecord, BossPlan, HabitLevels } from '../boss/types';
 import { planBoss as realPlanBoss } from '../boss/bossPlanner';
@@ -447,10 +448,11 @@ describe('RunDirector — playtest shortcuts', () => {
       const d = makeDirector({ plan: realPlan({ dodge: 9 }) });
       d.director.start();
       killEnemy(d);
-      const adapts = payloads<BossAdaptRecord>(d.events, 'boss.adapt');
+      const adapts = payloads<BossAdaptRecord & { dash_cooldown_ms: number }>(d.events, 'boss.adapt');
       expect(adapts).toHaveLength(1);
       expect(adapts[0]).toMatchObject({ habit: 'dodge_abuse', level: 0.75, provisional: true });
-      expect(cooldownIs(d.encounter.player, 3000 - 1)).toBe(false);
+      expect(adapts[0]!.dash_cooldown_ms).toBe(dashCooldownMs(0.75, BOSS_CONFIG));
+      expect(cooldownIs(d.encounter.player, dashCooldownMs(0.75, BOSS_CONFIG))).toBe(true);
     });
 
     it('without evidence it does not emit boss.adapt', () => {

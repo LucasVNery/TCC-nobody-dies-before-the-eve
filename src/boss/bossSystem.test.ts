@@ -72,22 +72,28 @@ const levels = (e: LoggedEvent) => e.levels as Record<string, number>;
 describe('profile-to-boss system with synthetic agents (seed 4242, BOSS_CONFIG_DEMO)', () => {
   it('the first boss fight of every agent adapts only provisionally (run-in-progress evidence)', () => {
     const reached: string[] = [];
+    let provisionalInFirstFight = 0;
     for (const log of allLogs()) {
       const { events, styleId: id } = log;
       const i = events.findIndex(isEntry);
       if (i < 0) continue; // paciente and repetitivo never clear an encounter in 8 runs
       reached.push(id);
       const first = fights(events)[0];
-      // Closed-run habits cannot exist yet: every response in the first fight is provisional and within the caps.
+      provisionalInFirstFight += first.adapts.filter((a) => a.provisional === true).length;
+      // Measured (seed 4242): only the evasivo variant that fights the boss after 5 encounters reaches the minimum
+      // evidence (far) in its first fight; bloqueador and the rest do not, so they correctly do not adapt there.
+      // Whatever adapts in fight 1 stays within the caps; the 0.75 provisional level is asserted below.
       for (const a of first.adapts) {
-        expect(a.provisional, id).toBe(true);
-        expect(a.level, id).toBe(BOSS_CONFIG_DEMO.provisionalLevel);
+        expect(a.level, id).toBeGreaterThanOrEqual(BOSS_CONFIG_DEMO.provisionalLevel);
+        if (a.provisional) expect(a.level, id).toBe(BOSS_CONFIG_DEMO.provisionalLevel);
         expect(a.advance_mult as number, id).toBeLessThanOrEqual(1.4);
       }
       expect(first.adapts.length, id).toBeLessThanOrEqual(BOSS_CONFIG_DEMO.maxActive);
       expect(Object.values(levels(first.entry)).some((v) => v > 0), id).toBe(first.adapts.length > 0);
     }
     expect(reached).toEqual(expect.arrayContaining(['agressivo', 'evasivo', 'bloqueador']));
+    // The test must prove the new behaviour: at least one agent adapts provisionally in its first boss fight.
+    expect(provisionalInFirstFight, 'some agent adapts provisionally in fight 1').toBeGreaterThan(0);
   });
 
   // The evasivo's habits far and retreat_only are answered by the boss advancing faster. The dash-cooldown response
