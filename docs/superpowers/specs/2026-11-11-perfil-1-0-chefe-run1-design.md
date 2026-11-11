@@ -1,0 +1,126 @@
+# Perfil 1.0, parte 1: o chefe já adapta na primeira run — design
+
+Data: 2026-11-11. Brainstorm com o autor; as decisões do autor estão marcadas, as minhas estão em "Chamadas minhas".
+Contexto: `project_perfil_1_0_definicao` (1.0 = nada mais a implementar; refinos de dados reais = 1.1) e o roteiro do autor
+(passo 3: finalizar o preditivo). Esta parte cobre só o **chefe na run 1**. O atributo sequencial/preditor no perfil e a
+leitura dos dados 0.0.7 são partes seguintes.
+
+## 1. Intenção
+
+O jogo precisa mostrar, já na primeira run, que lê o jeito da pessoa jogar. O momento é o chefe: ele deve adivinhar algo
+que a pessoa vai fazer e puni-lo, e o impacto vem de acertar, mesmo que erre outras vezes. Com uma run só há pouco dado,
+então a ideia é tirar o máximo dos eventos **da própria pessoa** (movimento, ritmo, defesas, estamina) e agir mesmo com
+confiança baixa, de forma forte (7 a 8 de 10), para que a pessoa possa perceber e aprender.
+
+## 2. Metas, não metas, anti-metas
+
+Metas
+- Na run 1, o chefe usa os dados dessa run (colhidos nos encontros comuns) assim que entra na sala.
+- A estamina passa a fazer parte do que o preditor observa.
+- Hábito de dash: com a pessoa sem estamina, o chefe pune com dois avanços rápidos em sequência.
+- Hábito de defesa: o chefe responde com uma barragem de ataques bem rápida (2 a 3 por segundo) para assustar.
+- Nada disso é um gatilho cego: o sistema identifica a situação nos dados da pessoa e a usa por isso.
+
+Não metas
+- Inimigos comuns **não** se desenvolvem na run 1 (só registram); a partir da run 2 sim (já existe, via sabedoria W).
+- Nenhum dado de outros jogadores: cada perfil é único desde o início (decisão do autor).
+- Retrabalho da defesa de espada e escudo (item à parte: `project_defesa_espada_escudo`), tela do jogador, validação
+  em humanos, texto do TCC, outros hábitos além de dash e defesa.
+
+Anti-metas (falha mesmo funcionando)
+- Regra fixa escrita à mão do tipo "estamina zero, então avanço duplo" ou "defendeu N vezes, então barragem" (ler a
+  estamina para contextualizar é permitido; decidir a ação só por ela não).
+- Chefe injusto: telegrafia encurtada, ou adaptação acima dos tetos de justiça já existentes sem decisão do autor.
+
+## 3. Decisões do autor
+
+1. Só o chefe usa dados na run 1; os comuns passam a se desenvolver na run 2.
+2. Sem população: nada de dado de outros jogadores nem de ponto de partida médio.
+3. Estamina entra no contexto do preditor.
+4. A adaptação na run 1 pode ser forte mesmo errando: cerca de 7 a 8 numa escala de 0 a 10.
+5. Dois sinais pedidos: dash com estamina esgotada (dois avanços rápidos) e defesa frequente (barragem rápida,
+   2 a 3 ataques por segundo). Outros padrões "se o sistema identificar" podem compor, mas o autor não tem outros agora.
+6. Não pode ser um gatilho cego: o sistema parte da identificação do problema nos dados. Ler a estamina diretamente
+   (um `if` de estado) é permitido; o que não vale é "estamina zero, então avanço duplo" como regra fixa.
+7. **Piso de W do chefe = 0,65**, valendo em todas as lutas até o W real (pela quantidade de dados) passar de 0,65.
+   Isso substitui o "burrinho no início" para o chefe.
+8. **Barragem rápida (opção c):** acelerar até o que a telegrafia atual permite, sem sobrepor golpes e sem encurtar
+   telegrafia. O autor espera uma barragem de **1 a 3 segundos** de tempo de ataque (leitura minha: duração da rajada).
+9. A tentativa negada de dash conta como decisão `dodge` (4.3): aprovada.
+
+## 4. O que muda
+
+### 4.1 Contexto do preditor com estamina
+O contexto do modelo passa de `faixa|fase` (9) para `faixa|fase|estamina` (27), com a estamina em três faixas lidas de
+`ctx.p_stam` (já gravado nos eventos, inclusive nos da 0.0.7). O recuo para contextos mais simples (o escape do PPM-C)
+continua sendo o que decide quando o dado ainda não basta. A consulta do chefe (`faixa|telegraph`) inclui a faixa de
+estamina atual do jogador. Treino e consulta usam a mesma função de contexto.
+
+### 4.2 O chefe na run 1
+- O chefe lê a evidência da run em andamento no `boss.entry` (o `HabitEvidence.runs()` já a inclui). O portão
+  `facedBoss` e a exigência de `enterRuns` runs deixam de impedir a adaptação na primeira luta.
+- Enquanto o hábito não está confirmado pelo critério atual (runs qualificadas e confiança), a força é **provisória**:
+  fixa em cerca de 0,75 do máximo (o autor pediu 7 a 8 de 10) quando o hábito qualifica pela evidência da própria run.
+  Hábito confirmado segue a curva atual e pode chegar a 1,0.
+- Evidência mínima como sanidade (hoje `minLabels` = 8 e `minNearSeconds` = 20): sem ela, nenhuma adaptação.
+- Os tetos de justiça atuais valem para a força provisória e para a confirmada: avanço ≤ 1,4×, barragem ≤ 50% das
+  janelas, recarga do dash ≤ 4 s, no máximo 2 respostas ativas, telegrafia nunca encurtada.
+- `boss.adapt` passa a indicar se a resposta é provisória.
+
+### 4.2b Piso de W
+O W do chefe (hoje `computeWisdom`, lido uma vez na entrada da sala) passa a ser `max(W_dados, 0,65)`. Vale para a camada
+preditiva (limiar τ, erro ε, sombra λ, peso, espera) e é registrado como W efetivo. As curvas e os tetos de justiça
+não mudam.
+
+### 4.3 Dash e estamina esgotada, partindo da identificação
+O preditor aprende o que a pessoa faz **por contexto**. Para que "tentar dar dash sem estamina" apareça nos dados, a
+tentativa negada de dash (`player.stamina_denied` com ação de dash) passa a contar como decisão de classe `dodge`
+(intenção), com o contexto da hora. Assim, uma pessoa que insiste no dash mesmo esgotada tem, no contexto de estamina
+esgotada, `dodge` como previsão dominante; a contramedida B (investida encadeada, dois avanços rápidos) já está
+ligada à classe `dodge` e é escolhida pelo mesmo mecanismo de hoje (previsão acima do limiar de W). A estamina entra como parte do
+contexto; a ação do chefe segue a previsão, não um gatilho.
+
+### 4.4 Defesa frequente e a barragem rápida
+O hábito `passive_defense` já aciona a barragem (BossBrain). Pedido novo: ritmo de 2 a 3 ataques por segundo no topo da
+curva. **Tensão a resolver:** a justiça atual diz que a telegrafia nunca é encurtada; se a telegrafia de um golpe é
+maior que ~400 ms, 2 a 3 golpes por segundo só são possíveis com golpes sobrepostos ou com a recuperação encurtada.
+Decisão do autor: opção (c), acelerar até o que a telegrafia atual permite, sem sobrepor nem encurtar, com rajada de
+1 a 3 segundos. O construtor mede o ritmo máximo possível e o configura (`barragePauseMs` e número de golpes).
+
+### 4.5 Versão e log
+`GAME_VERSION` e `CONFIG_VERSION` sobem (o contexto do modelo e as classes de decisão mudam). `boss.adapt` ganha o
+campo de provisório. Os dados antigos continuam legíveis (a estamina está em `ctx`).
+
+## 5. Como se valida (simulação)
+
+- Run 1: com os agentes V0 congelados, o chefe da primeira luta adapta quando o agente tem o hábito (evasivo: dash;
+  bloqueador: defesa) e não adapta com evidência mínima ausente.
+- Justiça: os tetos continuam valendo (testes de invariante já existentes, estendidos à força provisória).
+- A contramedida B escolhida em estamina esgotada vem da previsão `dodge` (não de um gatilho fixo): teste com um
+  modelo que prevê `dodge` nesse contexto e outro que não prevê.
+- Comuns: na run 1 os inimigos comuns seguem no comportamento base.
+
+## 6. Perguntas em aberto
+
+Nenhuma do autor pendente. O ritmo exato da barragem (golpes por segundo reais) sai da medição na implementação.
+
+## 7. Chamadas minhas
+
+- Faixas de estamina: `empty` (abaixo do custo de um dash), `low` (abaixo de 50% do máximo de 150), `ok`.
+- Força provisória fixa em 0,75 (7 a 8 de 10, no meio) quando o hábito qualifica pela evidência da própria run.
+- Evidência mínima da run 1 igual à atual (8 rótulos, 20 s perto).
+- Mantidos: no máximo 2 respostas ativas e todos os tetos de justiça.
+- 4.3 conforme descrito (ver pergunta em aberto 2).
+- **Dois mecanismos, os dois mudam.** Hábitos (`habits.ts`, `BossBrain`: dash, avanço, barragem) e a camada preditiva
+  (`PredictiveBrain`: previsão por contexto, W, contramedidas A a D). A "força de 7 a 8" é a do chefe como um todo (ver
+  pergunta em aberto 3); em cada mecanismo ela se traduz na sua própria curva.
+- **Run em andamento nos hábitos:** uma avaliação separada e simples para a run aberta (hábito qualifica pelos mesmos
+  limiares de parcela da run, sem `enterRuns`, sem confiança do perfil e sem histerese), que produz a força provisória;
+  `evaluateHabits` para runs fechadas fica como está. `reflex_dash` entra, porque já é por run.
+- **Estamina na decisão `dodge` negada:** a decisão é criada no `ResponseTracker` a partir de `player.stamina_denied`
+  com `action: 'dodge'` (o evento já leva `ctx`, com `p_stam` do momento). A consulta do chefe lê a estamina do estado
+  do jogador no instante da consulta; o treino usa a do evento (momento da decisão).
+- **Dados da 0.0.7:** reinterpretados pelo mesmo caminho (o modelo é reconstruído dos eventos), e rodar de novo o
+  avaliador offline do 5b com as novas classes e o contexto de 27 faz parte desta entrega.
+- **Testes de run 1:** montados com os agentes V0 congelados; se a evidência mínima não for atingida na primeira luta,
+  o teste fixa justamente que o chefe não adapta (e usa uma configuração de demonstração para exercitar o caminho).
