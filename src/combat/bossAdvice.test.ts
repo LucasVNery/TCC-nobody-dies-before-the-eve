@@ -233,6 +233,29 @@ describe('B: chained lunge', () => {
     });
   }
 
+  it('logs boss.counter: chain_armed at the drawn lunge, chain_fired at the chained one, nothing without the counter', () => {
+    const on = ready((e) => e.setBossAdvice(advice(['chain'], { usedClass: 'dodge' })));
+    const seen: string[] = [];
+    on.bus.on('boss.counter', (e) => seen.push(e.kind));
+    for (let i = 0; i < 360; i++) on.tick(on.flee());
+    expect(seen).toEqual(['chain_armed', 'chain_fired']);
+    const off = ready();
+    const none: string[] = [];
+    off.bus.on('boss.counter', (e) => none.push(e.kind));
+    for (let i = 0; i < 360; i++) off.tick(off.flee());
+    expect(none).toEqual([]);
+  });
+
+  it('logs chain_dropped when an armed chain is cleared, and only then', () => {
+    const { enemy, bus, tick, flee } = ready((e) => e.setBossAdvice(advice(['chain'], { usedClass: 'dodge' })));
+    const seen: string[] = [];
+    bus.on('boss.counter', (e) => seen.push(e.kind));
+    tick(flee()); // drawn lunge starts, chain armed
+    enemy.onPlayerDown();
+    enemy.onPlayerDown(); // nothing left to drop
+    expect(seen).toEqual(['chain_armed', 'chain_dropped']);
+  });
+
   it('without chain in the advice nothing changes', () => {
     const base = ready();
     for (let i = 0; i < 400; i++) base.tick(base.flee());
@@ -285,6 +308,32 @@ describe('D: guard hold', () => {
     expect(starts.length).toBe(1);
     expect(starts[0].t).toBeGreaterThan(600 - 2 * STEP); // the tick counter is read after the step
     expect(starts[0].t).toBeLessThanOrEqual(600);
+  });
+
+  it('logs boss.counter hold_start once and hold_end with the held time when the cap releases the strike', () => {
+    const { bus, tick, starts, player, now } = held(600);
+    const seen: Array<{ kind: string; held_ms?: number }> = [];
+    bus.on('boss.counter', (e) => seen.push({ kind: e.kind, ...(e.held_ms !== undefined ? { held_ms: e.held_ms } : {}) }));
+    while (starts.length === 0 && now() < 2000) tick(player);
+    expect(seen.map((s) => s.kind)).toEqual(['hold_start', 'hold_end']);
+    expect(seen[1].held_ms).toBeGreaterThan(600 - 2 * STEP);
+    expect(seen[1].held_ms).toBeLessThanOrEqual(600);
+  });
+
+  it('closes the hold event when the guard drops, and when a stagger interrupts it', () => {
+    const a = held(800);
+    const seenA: string[] = [];
+    a.bus.on('boss.counter', (e) => seenA.push(e.kind));
+    for (let i = 0; i < 5; i++) a.tick(a.player);
+    a.enemy.setPlayerBlocking(false);
+    a.tick(a.player);
+    expect(seenA).toEqual(['hold_start', 'hold_end']);
+    const b = held(800);
+    const seenB: string[] = [];
+    b.bus.on('boss.counter', (e) => seenB.push(e.kind));
+    for (let i = 0; i < 5; i++) b.tick(b.player);
+    b.enemy.stagger(300);
+    expect(seenB).toEqual(['hold_start', 'hold_end']);
   });
 
   it('strikes as soon as the guard drops', () => {

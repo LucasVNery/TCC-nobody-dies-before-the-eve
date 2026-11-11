@@ -154,6 +154,9 @@ export class AssaltanteController implements ThreatAssessor {
   private chainQueued = false;
   private chainCooldownMs = 0;
   private holdElapsedMs = 0;
+  /** A guard hold is in progress (boss.counter hold_start was logged) and its total time, for the hold_end event. */
+  private holdActive = false;
+  private holdTotalMs = 0;
 
   constructor(
     private bus: EventBus<GameEvents>,
@@ -388,8 +391,24 @@ export class AssaltanteController implements ThreatAssessor {
 
   /** Clears the chained-lunge queue and the guard hold (the chain cooldown keeps running). */
   private clearPredictive(): void {
-    this.chainQueued = false;
+    this.dropChain();
     this.holdElapsedMs = 0;
+    this.endHold();
+  }
+
+  /** Drops a queued chained lunge, logging it only when one was actually queued. */
+  private dropChain(): void {
+    if (!this.chainQueued) return;
+    this.chainQueued = false;
+    this.bus.emit('boss.counter', { kind: 'chain_dropped' });
+  }
+
+  /** Closes a guard hold in progress (no-op when none). */
+  private endHold(): void {
+    if (!this.holdActive) return;
+    this.holdActive = false;
+    this.bus.emit('boss.counter', { kind: 'hold_end', held_ms: this.holdTotalMs });
+    this.holdTotalMs = 0;
   }
 
   private hasCounter(c: Counter): boolean {
@@ -812,9 +831,10 @@ export class AssaltanteController implements ThreatAssessor {
       this.lungeDodgeOppId = null;
     }
 
+    let holdingNow = false;
     if ((this.state === 'idle' || this.state === 'chasing') && this.barrageRemaining > 0) {
       // Barrage: no pattern draw (the PRNG is not consumed), no first-attack delay, own pause.
-      this.chainQueued = false; // the barrage takes over: a pending chained lunge is dropped
+      this.dropChain(); // the barrage takes over: a pending chained lunge is dropped
       if (distanceToPlayer <= ATTACK_RANGE * this._bodyScale && this.sincePatternMs >= this.barragePauseMs) {
         this._activeRuleId = 'assaltante.attack';
         this.barrageRemaining--;
@@ -830,8 +850,10 @@ export class AssaltanteController implements ThreatAssessor {
       this.chainQueued = false;
       if (distanceToPlayer <= LONG_LUNGE.maxDistance) {
         this._activeRuleId = 'assaltante.lunge';
+        this.bus.emit('boss.counter', { kind: 'chain_fired' });
         this.startLunge(dx, dy, distanceToPlayer, this.tuning.lungeCooldownScale);
       } else {
+        this.bus.emit('boss.counter', { kind: 'chain_dropped' });
         this._activeRuleId = 'assaltante.chase';
         this.chase(stepMs, dx, dy, distanceToPlayer);
       }
@@ -839,6 +861,13 @@ export class AssaltanteController implements ThreatAssessor {
       // Guard hold (D): stand still facing the player, no strike, and the pause clock does not run.
       this.sincePatternMs = sinceBefore;
       this.holdElapsedMs += stepMs;
+      if (!this.holdActive) {
+        this.holdActive = true;
+        this.holdTotalMs = 0;
+        this.bus.emit('boss.counter', { kind: 'hold_start' });
+      }
+      this.holdTotalMs += stepMs;
+      holdingNow = true;
       this.state = 'idle';
       this._activeRuleId = 'assaltante.hold';
       this.aimAt(dx, dy, distanceToPlayer);
@@ -862,11 +891,13 @@ export class AssaltanteController implements ThreatAssessor {
         if (this.hasCounter('chain') && this.chainCooldownMs <= 0) {
           this.chainQueued = true;
           this.chainCooldownMs = PREDICTIVE.chainMs;
+          this.bus.emit('boss.counter', { kind: 'chain_armed' });
         }
       } else {
         this.chase(stepMs, dx, dy, distanceToPlayer);
       }
     }
+    if (!holdingNow) this.endHold(); // the hold ended: guard dropped, cap reached or the boss moved on
 
     this.phaseElapsedMs += stepMs;
 

@@ -159,7 +159,10 @@ function longestIdleMs(room: readonly LoggedEvent[]): number {
   return longest;
 }
 
-/** Acted predictions whose used class equals the agent's next response decision (ResponseTracker over the log). */
+/**
+ * Acted predictions whose used class equals the agent's next response decision in a telegraph context (the query asks
+ * "how will the player answer my next attack"), by ResponseTracker over the log.
+ */
 function nextDecisionMatch(events: readonly LoggedEvent[], playerId: string): { matched: number; total: number } {
   const tracker = new ResponseTracker(playerId);
   const ordered = orderEvents(events);
@@ -172,7 +175,7 @@ function nextDecisionMatch(events: readonly LoggedEvent[], playerId: string): { 
   let total = 0;
   for (const p of ordered) {
     if (p.type !== 'boss.prediction' || p.acted !== true) continue;
-    const next = decisions.find((x) => x.session === p.session_id && x.d.runIdx === p.run_idx && x.d.tMs > p.t_ms);
+    const next = decisions.find((x) => x.session === p.session_id && x.d.runIdx === p.run_idx && x.d.tMs > p.t_ms && x.d.ctx.endsWith('|telegraph'));
     if (!next) continue; // the run ended before the agent decided anything else
     total++;
     if (next.d.cls === p.used_class) matched++;
@@ -184,8 +187,8 @@ describe('predictive boss with synthetic agents (seed 4242, BOSS_CONFIG_DEMO, W 
   // Measured (8 runs each): evasivo 8 boss fights, bloqueador 7, paciente 0 (it never clears an encounter, as in
   // bossSystem.test.ts), so the paciente logs carry no boss.prediction and only count for the fairness checks.
   it('(a) the share of acting queries is higher at W=1 than at W=0', () => {
-    // Measured: evasivo 544/593 = 0.917 at W=0 vs 607/607 = 1 at W=1 (its throws keep p1 above tau(0) = 0.9);
-    // bloqueador 0/205 at W=0 vs 145/200 = 0.725 at W=1.
+    // Measured (query in the band x telegraph context): evasivo 34/593 = 0.06 at W=0 vs 541/549 = 0.99 at W=1;
+    // bloqueador 17/205 = 0.08 at W=0 vs 192/216 = 0.89 at W=1.
     const compared: string[] = [];
     for (const id of AGENTS) {
       const [w0, w1] = [played(id, 0), played(id, 1)];
@@ -200,7 +203,7 @@ describe('predictive boss with synthetic agents (seed 4242, BOSS_CONFIG_DEMO, W 
   });
 
   it('(b) deliberate errors happen in acting queries at W=0 and never at W=1', () => {
-    // Measured: evasivo W=0, 296 of 544 acting queries (epsilon(0) = 0.5); bloqueador never acts at W=0.
+    // Measured: W=0, evasivo 14 of 34 acting queries and bloqueador 8 of 17 (epsilon(0) = 0.5).
     const errorsAtW0 = AGENTS.flatMap((id) => acted(played(id, 0))).filter((p) => p.deliberate_error === true);
     expect(errorsAtW0.length).toBeGreaterThan(0);
     for (const p of errorsAtW0) expect(p.used_class).not.toBe(p.top1);
@@ -266,14 +269,16 @@ describe('predictive boss with synthetic agents (seed 4242, BOSS_CONFIG_DEMO, W 
     expect(pairs).toBeGreaterThan(100);
   });
 
-  it('(d) W=1, evasivo: acted predictions match its next response decision above chance (3/9)', () => {
-    // Measured: 528/600 = 0.88 (its top1 is almost always throw, and it keeps throwing); at W=0, 221/538 = 0.41.
-    const { matched, total } = nextDecisionMatch(played('evasivo', 1), 'agent-evasivo');
-    expect(total).toBeGreaterThan(0);
-    const rate = matched / total;
-    expect(Number.isFinite(rate)).toBe(true);
-    expect(rate).toBeGreaterThanOrEqual(0);
-    expect(rate).toBeLessThanOrEqual(1);
-    expect(rate).toBeGreaterThan(CHANCE);
+  it('(d) evasivo: acted predictions match its next decision more often at W=1 than at W=0 (spec §10)', () => {
+    // Measured: 264/499 = 0.53 at W=1 vs 16/34 = 0.47 at W=0 (small n at W=0: it rarely acts). The class is the one
+    // predicted for the player's answer to the next attack, compared with its next telegraph-context decision.
+    const hi = nextDecisionMatch(played('evasivo', 1), 'agent-evasivo');
+    const lo = nextDecisionMatch(played('evasivo', 0), 'agent-evasivo');
+    expect(hi.total).toBeGreaterThan(0);
+    expect(lo.total).toBeGreaterThan(0);
+    const rateHi = hi.matched / hi.total;
+    const rateLo = lo.matched / lo.total;
+    expect(rateHi).toBeGreaterThan(rateLo);
+    expect(rateHi).toBeGreaterThan(CHANCE);
   });
 });

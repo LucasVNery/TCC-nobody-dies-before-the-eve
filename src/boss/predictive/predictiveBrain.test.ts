@@ -42,12 +42,12 @@ function make(opts: { predictor: LivePredictor; w: number; prng?: Prng }) {
 }
 
 describe('PredictiveBrain', () => {
-  it('queries at simulated 0, 400 and 800 ms, none in between, with the band x neutral context', () => {
+  it('queries at simulated 0, 400 and 800 ms, none in between, with the band x telegraph context', () => {
     const s = stub('dodge', 0.1);
     const { brain, events } = make({ predictor: s.predictor, w: 0.5 });
     for (let t = 0; t < 1000; t += 100) brain.step(100, free);
     expect(events.length).toBe(3);
-    expect(s.calls).toEqual(['near|neutral', 'near|neutral', 'near|neutral']); // distance 50 -> near
+    expect(s.calls).toEqual(['near|telegraph', 'near|telegraph', 'near|telegraph']); // distance 50 -> near
   });
 
   it('never queries while the boss is not free', () => {

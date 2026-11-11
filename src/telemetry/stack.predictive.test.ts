@@ -61,12 +61,13 @@ function stepFor(stack: TelemetryStack, ms: number): void {
 
 describe('predictive boss wiring (6a)', () => {
   it('golden log: W fixed 0 with tau never reached leaves the log identical to the base boss, minus boss.prediction', () => {
-    for (const id of ['agressivo', 'bloqueador'] as const) {
+    for (const id of ['agressivo', 'variado'] as const) {
       const base = play(id, {});
       const layered = play(id, { predictiveBoss: { wisdom: 0 } });
       const preds = predictions(layered);
       // Several boss fights were played; the layer queried in them and never acted at W=0
-      // (measured: agressivo 3 fights / 17 queries, bloqueador 5 / 116, max p1 ~0.69 < tau(0) = 0.9).
+      // (measured: agressivo 17 queries, variado 94, max p1 0.73 / 0.81 < tau(0) = 0.9; evasivo and bloqueador do pass it in
+      // the telegraph context, so they are not used here).
       expect(layered.filter((e) => e.type === 'profile.snapshot' && e.at === 'boss.entry').length, id).toBeGreaterThan(1);
       expect(preds.length, id).toBeGreaterThan(10);
       for (const p of preds) {

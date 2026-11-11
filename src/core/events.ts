@@ -115,6 +115,16 @@ export interface BossPredictionPayload {
   used_class: ResponseClass | null;
 }
 
+/**
+ * What a predictive counter-measure actually did (6a), as opposed to `boss.prediction.move`, which only lists what was
+ * offered. chain_*: the chained lunge (B) armed at a drawn lunge, fired as the second lunge, or dropped unused
+ * (out of reach, barrage, stagger, player down). hold_start / hold_end: the guard hold (D); `held_ms` on hold_end.
+ */
+export interface BossCounterPayload {
+  kind: 'chain_armed' | 'chain_fired' | 'chain_dropped' | 'hold_start' | 'hold_end';
+  held_ms?: number;
+}
+
 export type GameEvents = {
   'opp.open': OppOpenPayload;
   'opp.close': OppClosePayload;
@@ -148,4 +158,5 @@ export type GameEvents = {
   'boss.adapt': BossAdaptPayload;
   'boss.barrage': BossBarragePayload;
   'boss.prediction': BossPredictionPayload;
+  'boss.counter': BossCounterPayload;
 };

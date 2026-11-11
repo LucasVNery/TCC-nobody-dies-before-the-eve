@@ -68,7 +68,7 @@ Continua como está. Os hábitos (`planBoss`, `retreat_only` etc.) definem os pa
 
 ## 9. Log e versão
 
-Evento `boss.prediction { top1, p1, entropy, W, tau, acted, move, deliberate_error, ctx }` a cada consulta (inclusive quando não age). `GAME_VERSION` sobe (zera o modelo). A camada é **opt-in** no `createTelemetryStack` (como `boss` e `enemies`): agentes V0, V0.1 e V0.2 congelados não mudam.
+Evento `boss.prediction { top1, p1, entropy, w, tau, acted, move, deliberate_error, used_class, ctx }` (`move` lista as contramedidas **oferecidas**, não as aplicadas; ver `boss.counter` abaixo) a cada consulta (inclusive quando não age). `GAME_VERSION` sobe (zera o modelo). A camada é **opt-in** no `createTelemetryStack` (como `boss` e `enemies`): agentes V0, V0.1 e V0.2 congelados não mudam.
 
 ## 10. Validação (simulada)
 
@@ -85,7 +85,7 @@ Layout dos arquivos (sugestão: `src/boss/predictive/`), a geometria exata de A,
 Um leitor externo apontou oito pontos onde teria de adivinhar. Resolvi todos; o autor pode corrigir qualquer um.
 
 1. **W do chefe.** O mesmo escalar global `computeWisdom(accumulator)`, lido **uma vez na entrada da sala do chefe** e congelado para a luta (como os níveis de hábito). Opção própria no `createTelemetryStack` (`predictiveBoss: { wisdom: 'profile' | number }`), independente de `enemies.wisdom`; o número fixo serve a testes e a agentes (W=0 e W=1 testáveis). Sem W por tipo de inimigo.
-2. **Cadência e vida da previsão.** O chefe consulta ao ficar livre (parado ou perseguindo), no máximo a cada 400 ms. Uma previsão que passou do limiar fica em vigor até o chefe entrar em padrão de ataque ou até 1200 ms, o que vier primeiro; `boss.prediction` loga cada consulta. O modelo treina com os 9 contextos, mas o chefe só consulta com a própria fase livre (efetivamente os 3 contextos de distância × fase neutra); declarado como limitação.
+2. **Cadência e vida da previsão.** O chefe consulta ao ficar livre (parado ou perseguindo), no máximo a cada 400 ms. Uma previsão que passou do limiar fica em vigor até o chefe entrar em padrão de ataque ou até 1200 ms, o que vier primeiro; `boss.prediction` loga cada consulta. O modelo treina com os 9 contextos, mas o chefe consulta em `faixa|telegraph` (emenda de 2026-11-10, abaixo; a versão inicial consultava `faixa|neutral`).
 3. **PRNG.** Fluxo separado, com sal `runSeed ^ 0x6a6a`, sorteado só quando `p1 ≥ τ(W)`. "Idêntico ao chefe base" significa: com o limiar não atingido (ou a camada desligada) o log é idêntico ao do chefe base, tirando os eventos `boss.prediction`; há um teste de log dourado para isso.
 4. **Composição com hábitos.** O multiplicador de peso de C se aplica **depois** do multiplicador de hábito e o produto final fica limitado a 3× o peso base. A (muda o vetor de perseguição) e `retreat_only` (muda a velocidade, ≤ 1,4×) se acumulam: o teto vale para a velocidade, não para o vetor.
 5. **B.** Só enfileira a segunda investida depois de uma investida que o sorteio base **já escolheu** (nunca força uma fora do sorteio). A segunda passa pelo início normal de investida (telegrafia completa). Recarga própria de 6000 ms, separada da barragem.
@@ -93,13 +93,21 @@ Um leitor externo apontou oito pontos onde teria de adivinhar. Resolvi todos; o 
 7. **Reconstrução do modelo.** Só com eventos da versão atual (mesmo filtro de `HabitEvidence`). A camada preditiva é independente dos portões de hábito, mas só tem efeito na sala do chefe.
 8. **Escopo da ativação.** O jogo real (`sessionController`) liga a camada, porque o autor quer o chefe preditivo usado direto; os agentes V0, V0.1 e V0.2 ficam sem ela. O V0.3 (se existir) a liga por configuração.
 
+### Emendas de 2026-11-10 (revisão final da branch)
+
+- **I1, contexto da consulta.** A versão inicial consultava `faixa|neutral`, mas `block`/`parry`/`retreat` são gravados no contexto `telegraph` (regra D1), então o modelo quase nunca os previa em `neutral`: A e D só apareciam por erro deliberado (mais em W baixo) e B só para quem usa o dash com o chefe livre. Decisão do autor: o chefe consulta `faixa|telegraph`, isto é, "como o jogador vai responder ao meu próximo ataque", que é onde B, C e D atuam.
+- **I3, `boss.counter`.** Novo evento `boss.counter { kind, held_ms? }` com o que a contramedida **fez**: `chain_armed`, `chain_fired`, `chain_dropped` (fora de alcance, barragem, stagger, parry, jogador caído ou morte), `hold_start` e `hold_end` (com `held_ms`). Sombra (A) e inclinação (C) não geram evento próprio: valem enquanto a previsão está em vigor (`boss.prediction.move` + W).
+- **M1.** A consulta usa a distância bruta entre posições (a mesma de `ctx.dist` no treino), sem descontar o bônus de corpo do chefe.
+- **Pendentes (decisão do autor, não bloqueiam):** a cadeia e a espera de 400 ms em W=0 (erro deliberado) agem com força total, sem escalar com W; o limiar τ(0) = 0,90 cai após 2 a 3 repetições iguais; `GAME_VERSION` 0.0.9 zera perfil, hábitos e W de todo jogador.
+
 ### Resultado da validação sintética (seed 4242)
 
 Medido em `src/boss/predictive/predictiveSystem.test.ts` (stack real, `BOSS_CONFIG_DEMO` após 1 encontro, 8 runs por agente em 4 sessões de 2, W fixo). Lutas com o chefe: `evasivo` 8, `bloqueador` 7, `paciente` 0 (não vence nenhum encontro em 8 runs, como em `bossSystem.test.ts`), então o `paciente` só entra nas invariantes de justiça.
 
-- **(a) Taxa de consultas que agem.** `evasivo`: 544/593 = 0,917 em W=0 e 607/607 = 1,0 em W=1. `bloqueador`: 0/205 = 0 em W=0 e 145/200 = 0,725 em W=1. Cresce com W nos dois, mas o `evasivo` já age quase sempre em W=0: ele arremessa o tempo todo, a previsão `throw` passa de τ(0) = 0,90 e o modo "burro" vem só do erro deliberado, não do limiar.
-- **(b) Erro deliberado.** W=0: 296 das 544 consultas que agiram no `evasivo` (0,54, perto de ε(0) = 0,5); o `bloqueador` não age em W=0. W=1: nenhum, em todos os agentes.
-- **(d) Classe usada = próxima decisão do agente** (`ResponseTracker` sobre o log; acaso 3/9). `evasivo` W=1: 528/600 = 0,88; W=0: 221/538 = 0,41. Fora do teste, `bloqueador` W=1: 7/135 = 0,05 (prevê `light`, mas a próxima decisão costuma ser `block`/`parry` diante do golpe do chefe).
-- **Contramedidas vistas.** Em W=1 só C (inclinação) foi usada (`throw`/`light`/`heavy` previstos); A, B e D aparecem só em W=0 e por erro deliberado (sombra com λ = 0, cadeia sem nenhuma investida encadeada no log, espera de no máximo 400 ms sem amostra de posição parada). As invariantes de cadeia e de espera passam, mas de forma vazia nestes logs; ficam cobertas pelos testes de unidade da Tarefa 4.
+- **(a) Taxa de consultas que agem** (consulta em `faixa|telegraph`). `evasivo`: 34/593 = 0,06 em W=0 e 541/549 = 0,99 em W=1. `bloqueador`: 17/205 = 0,08 em W=0 e 192/216 = 0,89 em W=1. Cresce com W nos dois; com a consulta em `telegraph` o modo "burro" em W=0 vem do limiar (antes, no `evasivo` com `neutral`, ele agia em 92% por causa dos arremessos).
+- **(b) Erro deliberado.** W=0: 14 das 34 consultas que agiram no `evasivo` e 8 das 17 no `bloqueador` (perto de ε(0) = 0,5). W=1: nenhum.
+- **(d) Classe usada = próxima decisão do agente em contexto `telegraph`** (`ResponseTracker` sobre o log; acaso 3/9). `evasivo` W=1: 264/499 = 0,53; W=0: 16/34 = 0,47 (n pequeno em W=0).
+- **Classes usadas em W=1.** `evasivo`: dodge 367, retreat 100, throw 44, light 16, block 7, parry 7. `bloqueador`: block 111, parry 58, light 22, retreat 1. Agora o modelo prevê as classes defensivas, que alimentam A, B e D.
+- **`boss.counter` nestes logs: zero eventos.** Os agentes têm pouca oportunidade: o `evasivo` (arco) gerou só 3 investidas em 8 runs, e o `bloqueador` guarda quando o chefe telegrafa, não com o chefe livre. O revisor provou B de ponta a ponta com um teste de cenário (investida encadeada 1,6 s após a sorteada, intervalo ≥ 6 s). A cobertura de A, B e D vem dos testes de unidade e desse cenário; confirmar em jogo real com dados humanos.
 
-Os números são descritivos: agentes sintéticos sem memória, que não aprendem nem reagem à leitura do chefe; o 0,88 do `evasivo` mede sobretudo que ele repete o arremesso, não que o chefe "lê" um jogador.
+Os números são descritivos: agentes sintéticos sem memória, que não aprendem nem reagem à leitura do chefe; os acertos medem sobretudo a regularidade do agente, não que o chefe "lê" um jogador.
