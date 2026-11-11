@@ -44,7 +44,8 @@ function runStatus(habit: DimensionHabit, r: RunTally, cfg: BossConfig): RunStat
     return active < cfg.minLabels && r.retreat > active ? 'qualifies' : 'does_not';
   }
   if (active < cfg.minLabels) return 'no_evidence';
-  const share = habit === 'dodge_abuse' ? r.dodge / active : r.block / active;
+  // A parry is a guard action too: passive_defense counts block and parry together (author decision 2026-11-11).
+  const share = habit === 'dodge_abuse' ? r.dodge / active : (r.block + r.parry) / active;
   const min = habit === 'dodge_abuse' ? cfg.dodgeShareMin : cfg.blockShareMin;
   return share >= min ? 'qualifies' : 'does_not';
 }

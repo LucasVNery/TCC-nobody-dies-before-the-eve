@@ -82,7 +82,7 @@ describe('profile-to-boss system with synthetic agents (seed 4242, BOSS_CONFIG_D
       provisionalInFirstFight += first.adapts.filter((a) => a.provisional === true).length;
       // Measured (seed 4242): only the evasivo variant that fights the boss after 5 encounters reaches the minimum
       // evidence (far) in its first fight; the others do not adapt there (the evasivo-after-1 is short of evidence; the
-      // bloqueador has evidence but parry does not count toward passive_defense, see run1System.test.ts).
+      // bloqueador now also adapts in fight 1, since a parry counts toward passive_defense).
       // The level >= 0.75 check below holds by today's measurement, not by design: with DEMO enterRuns 1 a
       // confirmed 0.2/0.6 level could be legitimate.
       // Whatever adapts in fight 1 stays within the caps; the 0.75 provisional level is asserted below.
@@ -117,17 +117,15 @@ describe('profile-to-boss system with synthetic agents (seed 4242, BOSS_CONFIG_D
 
   it('bloqueador: passive_defense becomes active; no barrage while it is not', () => {
     const fs = fights(played('bloqueador').events);
+    // Since a parry counts as a guard action (author decision 2026-11-11), the bloqueador adapts from fight 1 on.
+    expect(fs[0].adapts.some((a) => a.habit === 'passive_defense' && a.provisional === true)).toBe(true);
     const passive = fs.slice(1).flatMap((f) => f.adapts.filter((a) => a.habit === 'passive_defense'));
     expect(passive.length).toBeGreaterThan(0);
     for (const a of passive) expect(a.level as number).toBeGreaterThan(0);
-    let levelZeroFights = 0;
+    // Conditional guard: a fight that enters with passive_defense at 0 never fires a barrage.
     for (const f of fs) {
-      if (levels(f.entry).passive_defense === 0) {
-        levelZeroFights++;
-        expect(f.events.some((e) => e.type === 'boss.barrage')).toBe(false);
-      }
+      if (levels(f.entry).passive_defense === 0) expect(f.events.some((e) => e.type === 'boss.barrage')).toBe(false);
     }
-    expect(levelZeroFights).toBeGreaterThan(0);
   });
 
   // SKIPPED (re-measured after the fix wave, seed 4242, afterEncounters 1, 8 runs). The
@@ -153,7 +151,7 @@ describe('profile-to-boss system with synthetic agents (seed 4242, BOSS_CONFIG_D
 
   it('negative: insufficient data or no valid habit never adapts the boss', () => {
     // Insufficient data: one short run, so the only boss fight is the gated first one.
-    for (const id of ['evasivo', 'bloqueador'] as const) {
+    for (const id of ['evasivo'] as const) {
       const log = playAgent(id, withBoss({ runsPerAgent: 1, runsPerSession: 1, runCapMs: 60_000 }), STYLE_IDS.indexOf(id));
       expect(log.events.some((e) => e.type === 'boss.adapt'), id).toBe(false);
     }

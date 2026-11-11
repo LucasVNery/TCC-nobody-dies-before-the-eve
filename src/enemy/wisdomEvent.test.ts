@@ -78,6 +78,15 @@ describe('encounter.enemy_wisdom event', () => {
     }
   }, 60_000);
 
+  it('profile wisdom is 0 for every common encounter of the first run (author decision 2026-11-11)', () => {
+    const stack = build({ wisdom: { source: 'profile' } });
+    stack.startSession(INFO, null);
+    for (let i = 0; i < 10; i++) runBot(stack, 600);
+    const first = wisdomEvents(stack.recorder.drain()).filter((e) => e.run_idx === 0);
+    expect(first.length).toBeGreaterThan(1);
+    for (const e of first) expect(e.w).toBe(0);
+  }, 60_000);
+
   it('is not logged without the wisdom option', () => {
     const stack = build();
     stack.startSession(INFO, null);

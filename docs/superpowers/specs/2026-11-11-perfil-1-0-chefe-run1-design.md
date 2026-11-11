@@ -111,6 +111,8 @@ Decisões do autor levantadas na revisão final:
 - **D5.** Dash negado sem debounce: cada aperto é uma decisão `dodge` própria (`response.ts:98-104`).
 - **D6.** P4' com ECE 0,098 contra o limite 0,10: margem fina.
 
+**Decisões do autor (2026-11-11):** D1 resolvida: inimigos comuns só se desenvolvem a partir da segunda run (`stack.ts` devolve W 0 enquanto `runIdx < 1`; o chefe segue com o piso 0,65). D2 resolvida: o aparo conta como guarda, `passive_defense` usa (block+parry)/ativos (`habits.ts`); com isso o bloqueador passa a adaptar na luta 1 (o texto do §8.1 sobre o bloqueador descreve a medição anterior a D2). D3: mantido o máximo (a run 1 deve adaptar forte mesmo errando; um confirmado maior nunca é rebaixado). D4: o autor viu jogadores reais e há mais dados, a avaliação sai dos dados reais. D5 e D6 aceitos.
+
 O ritmo exato da barragem (golpes por segundo reais) sai da medição na implementação.
 
 ## 7. Chamadas minhas

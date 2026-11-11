@@ -112,7 +112,8 @@ export function createTelemetryStack(opts: TelemetryStackOptions): TelemetryStac
       const fixed = Number.isNaN(wisdomOpt.fixed) ? 0 : Math.min(1, Math.max(0, wisdomOpt.fixed));
       wisdom = () => fixed;
     } else {
-      wisdom = () => computeWisdom(opts.accumulator);
+      // Common enemies only develop from the second run on (author decision 2026-11-11): the first run is the boss's alone.
+      wisdom = () => (director.runIdx >= 1 ? computeWisdom(opts.accumulator) : 0);
     }
   }
   const director = new RunDirector({
