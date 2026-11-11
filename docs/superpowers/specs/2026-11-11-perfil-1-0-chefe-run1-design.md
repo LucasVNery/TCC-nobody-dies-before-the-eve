@@ -134,7 +134,7 @@ Agentes V0 congelados, seed 4242, uma sessão de duas runs, `predictiveBoss: {}`
 - **Evasivo, demo após 5 encontros (run cap 300 s):** a primeira luta tem `boss.adapt` com `provisional: true` (nível 0,75, `far`). É a única variante que atinge a evidência mínima (8 rótulos e 20 s perto) na luta 1, como já medido em `bossSystem.test.ts`.
 - **Bloqueador (demo após 1 encontro) e evasivo após 1 encontro:** não atingem a evidência mínima na luta 1; nenhuma `boss.adapt`, nenhum `NaN`. Decisão do controlador: não forçar o bloqueador a adaptar; o teste fixa o que é verdade.
 - **W efetivo:** todo `boss.prediction` tem `w` entre 0,65 (piso) e cerca de 0,77.
-- **Justiça nos logs:** avanço ≤ 1,4×, telegrafia nunca menor que a base (janelas de esquiva e golpes que acertam), no máximo 2 `boss.adapt` por entrada. Nenhuma `boss.barrage` disparou nestes logs (o hábito de defesa não qualifica na luta 1), então o limite de 3000 ms da rajada é verificado por construção abaixo e pelo teste de `BossBrain`.
+- **Justiça nos logs:** avanço ≤ 1,4×, telegrafia nunca menor que a base (janelas de esquiva e golpes que acertam), no máximo 2 `boss.adapt` por entrada. Nenhuma `boss.barrage` disparou nestes logs (o hábito de defesa não qualifica na luta 1), então o limite de 3000 ms da rajada não é exercitado por estes logs; ele é medido em milissegundos em `src/combat/assaltanteController.boss.test.ts`, que aciona o controlador real com golpes de `barrageParams` e pausa de `barragePauseMs` nos níveis 0, 0,75 e 1 e verifica telegrafia intacta, golpes sem sobreposição e rajada entre 1000 e 3000 ms.
 - **Inimigos comuns na run 1:** o log antes do primeiro `boss.entry` é idêntico, evento a evento, com e sem a camada preditiva. Sem divergência (o stack do teste não liga `enemies.wisdom`; em jogo, a sabedoria dos comuns só muda a partir da run 2).
 
 ### 8.2 Duração da rajada por nível do hábito
@@ -145,7 +145,7 @@ Agentes V0 congelados, seed 4242, uma sessão de duas runs, `predictiveBoss: {}`
 | 0,75 (provisório) | 3 | 1888 ms |
 | 1 | 4 | 2432 ms |
 
-(Valores medidos na implementação da tarefa 6; o teste de sistema usa o limite de golpes x (600 ms + pausa) ≤ 3000 ms.) O ritmo de 2 a 3 golpes por segundo que o autor mencionou não é alcançável sem encurtar a telegrafia: o teto é de 1,67 golpes/s (golpe de 600 ms), dentro da opção (c) da decisão 8 do autor; a rajada fica entre 1 e 3 s.
+(Valores medidos na implementação da tarefa 6; o limite de 1000 a 3000 ms é asserido em `assaltanteController.boss.test.ts`.) O ritmo de 2 a 3 golpes por segundo que o autor mencionou não é alcançável sem encurtar a telegrafia: o teto é de 1,67 golpes/s (golpe de 600 ms), dentro da opção (c) da decisão 8 do autor; a rajada fica entre 1 e 3 s.
 
 ### 8.3 Avaliador offline (5b) com estamina e dash negado
 

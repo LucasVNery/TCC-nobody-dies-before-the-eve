@@ -155,8 +155,9 @@ describe('boss in run 1 with synthetic agents (seed 4242, one session of two run
           }
         }
       }
-      // A barrage burst (strikes x (600 + pause)) stays within 3000 ms. Measured: these logs fire none (the
-      // passive_defense habit does not qualify in fight 1); the closed-form bound per level is in the spec.
+      // Conditional guard: no boss.barrage fires in these logs (the passive_defense habit does not qualify in
+      // fight 1), so this loop is currently idle. The ms bound itself (1-3 s at levels 0, 0.75, 1) is covered by
+      // src/combat/assaltanteController.boss.test.ts.
       for (const b of events.filter((e) => e.type === 'boss.barrage')) {
         expect((b.strikes as number) * (BARRAGE_STRIKE_MS + (b.pause_ms as number)), setup).toBeLessThanOrEqual(BURST_MAX_MS);
       }
