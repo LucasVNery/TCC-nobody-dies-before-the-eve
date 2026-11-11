@@ -7,6 +7,7 @@ import { CONTEXTS } from '../predictor/response';
 import { type StyleId } from '../experiments/v0/styles';
 import { ProfileAccumulator } from '../profile/profileAccumulator';
 import { computeWisdom } from '../enemy/wisdom';
+import { bossWisdom } from '../boss/predictive/curves';
 import { GAME_VERSION, sessionStartPayload, type LoggedEvent } from './schema';
 import { createTelemetryStack, type TelemetryStack, type TelemetryStackOptions } from './stack';
 import { DEMO_BOSS, PREDICTIVE_PLAY_STEP_MS, playWithPredictiveBoss } from './testing/playWithPredictiveBoss';
@@ -106,14 +107,26 @@ describe('predictive boss wiring (6a)', () => {
     }
   });
 
-  it("wisdom 'profile' (the default) reads computeWisdom of the live profile once at entry and freezes it", () => {
+  it("wisdom 'profile' (the default) reads bossWisdom of the live profile once at entry and freezes it", () => {
     const stack = bareStack({ boss: BOSS, predictiveBoss: {} });
     killEnemy(stack);
-    const atEntry = computeWisdom(stack.accumulator);
+    const atEntry = bossWisdom(computeWisdom(stack.accumulator));
+    expect(atEntry).toBeGreaterThanOrEqual(0.65);
     stepFor(stack, 3000);
     const preds = predictions(stack.recorder.drain());
     expect(preds.length).toBeGreaterThan(1);
     for (const p of preds) expect(p.w).toBe(atEntry);
+  });
+
+  it("an empty profile with wisdom 'profile' logs the 0.65 floor; fixed 0 and 0.4 stay exact", () => {
+    for (const [opt, expected] of [[{}, 0.65], [{ wisdom: 0 }, 0], [{ wisdom: 0.4 }, 0.4]] as const) {
+      const stack = bareStack({ boss: BOSS, predictiveBoss: opt });
+      killEnemy(stack);
+      stepFor(stack, 1000);
+      const preds = predictions(stack.recorder.drain());
+      expect(preds.length).toBeGreaterThan(0);
+      for (const p of preds) expect(p.w).toBe(expected);
+    }
   });
 
   it('the layer does not exist without boss', () => {

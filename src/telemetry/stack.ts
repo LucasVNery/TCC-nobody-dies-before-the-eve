@@ -12,6 +12,7 @@ import { planBoss } from '../boss/bossPlanner';
 import type { BossConfig } from '../boss/bossConfig';
 import { computeWisdom } from '../enemy/wisdom';
 import { LivePredictor } from '../boss/predictive/livePredictor';
+import { bossWisdom } from '../boss/predictive/curves';
 
 export interface TelemetryStackOptions {
   /** The live profile — freshly rebuilt from the stored log on load. */
@@ -100,7 +101,7 @@ export function createTelemetryStack(opts: TelemetryStackOptions): TelemetryStac
     predictor = model;
     const w = opts.predictiveBoss.wisdom ?? 'profile';
     // The RunDirector clamps (NaN -> 0) once at boss room entry.
-    predictiveWisdom = w === 'profile' ? () => computeWisdom(opts.accumulator) : () => w;
+    predictiveWisdom = w === 'profile' ? () => bossWisdom(computeWisdom(opts.accumulator)) : () => w;
   }
   const wisdomOpt = opts.enemies?.wisdom;
   let wisdom: (() => number) | undefined;

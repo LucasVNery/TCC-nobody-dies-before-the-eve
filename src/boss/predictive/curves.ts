@@ -12,12 +12,19 @@ export const PREDICTIVE = {
   queryMinMs: 400,
   predictionValidMs: 1200,
   chainMs: 6000,
+  /** Minimum W when the boss reads the player profile (fixed W for tests/agents stays exact). */
+  bossWisdomFloor: 0.65,
 } as const;
 
 /** Clamps W to [0, 1]; NaN counts as 0. */
 export function clampW(w: number): number {
   if (Number.isNaN(w)) return 0;
   return Math.min(1, Math.max(0, w));
+}
+
+/** W the real game gives the boss from the profile: the data-driven W, but never below the floor. */
+export function bossWisdom(dataW: number): number {
+  return Math.max(clampW(dataW), PREDICTIVE.bossWisdomFloor);
 }
 
 /** Confidence threshold the top-1 probability must reach for the boss to act. */

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { PREDICTIVE, clampW, epsilon, holdMaxMs, lead, tau, weightMult } from './curves';
+import { PREDICTIVE, bossWisdom, clampW, epsilon, holdMaxMs, lead, tau, weightMult } from './curves';
 
 describe('predictive curves', () => {
+  it('bossWisdom floors the profile W at 0.65 and clamps the top', () => {
+    expect(PREDICTIVE.bossWisdomFloor).toBe(0.65);
+    expect(bossWisdom(0)).toBe(0.65);
+    expect(bossWisdom(0.8)).toBe(0.8);
+    expect(bossWisdom(NaN)).toBe(0.65);
+    expect(bossWisdom(2)).toBe(1);
+  });
   it('clamps W and treats NaN as 0', () => {
     expect(clampW(NaN)).toBe(0);
     expect(clampW(-1)).toBe(0);
