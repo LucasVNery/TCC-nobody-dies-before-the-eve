@@ -100,6 +100,8 @@ export interface BossBarragePayload {
   chance: number;
   duration_mult: number;
   level: number;
+  /** Pause between the barrage's strikes, ms. */
+  pause_ms: number;
 }
 
 /** One query of the predictive boss layer (6a): what it predicted and what it did about it. */

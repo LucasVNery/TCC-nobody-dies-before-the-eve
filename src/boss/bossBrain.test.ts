@@ -20,7 +20,7 @@ function run(brain: BossBrain, ms: number, view: BrainView = PASSIVE): void {
 }
 
 function make(level: number, prng: Prng, config = BOSS_CONFIG) {
-  const calls: Array<{ strikes: number; info: { chance: number; durationMult: number; level: number } }> = [];
+  const calls: Array<{ strikes: number; info: { chance: number; durationMult: number; level: number; pauseMs: number } }> = [];
   const brain = new BossBrain({
     barrageLevel: level,
     prng,
@@ -142,6 +142,12 @@ describe('BossBrain', () => {
     expect(info.durationMult).toBeLessThanOrEqual(BOSS_CONFIG.barrageDurationMaxMult);
     expect(strikes).toBeLessThanOrEqual(BOSS_CONFIG.barrageBaseStrikes * info.durationMult);
     expect(strikes).toBe(Math.floor(BOSS_CONFIG.barrageBaseStrikes * info.durationMult));
+  });
+
+  it.each([[0.6, 60], [0.75, 37.5], [1, 0]])('info.pauseMs follows the level (%s -> %s ms)', (level, pause) => {
+    const { brain, calls } = make(level, fakePrng(0));
+    run(brain, 1200);
+    expect(calls[0].info.pauseMs).toBeCloseTo(pause as number);
   });
 
   it('boundary values still count as passive', () => {

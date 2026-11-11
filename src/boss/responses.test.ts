@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advanceMult, barrageParams, dashCooldownMs } from './responses';
+import { advanceMult, barragePauseMs, barrageParams, dashCooldownMs } from './responses';
 import { BOSS_CONFIG } from './bossConfig';
 import { MAX_DODGE_COOLDOWN_MS } from '../combat/playerController';
 
@@ -15,6 +15,19 @@ describe('barrageParams', () => {
   });
   it('clamps the level', () => {
     for (let l = -1; l <= 2; l += 0.1) expect(barrageParams(l).chance).toBeLessThanOrEqual(0.5);
+  });
+});
+
+describe('barragePauseMs', () => {
+  it('falls linearly from the base pause at level 0 to the minimum at level 1', () => {
+    expect(barragePauseMs(0)).toBe(150);
+    expect(barragePauseMs(1)).toBe(0);
+    expect(barragePauseMs(0.75)).toBeCloseTo(37.5);
+  });
+  it('clamps the level and treats NaN as 0', () => {
+    expect(barragePauseMs(-1)).toBe(150);
+    expect(barragePauseMs(2)).toBe(0);
+    expect(barragePauseMs(NaN)).toBe(150);
   });
 });
 

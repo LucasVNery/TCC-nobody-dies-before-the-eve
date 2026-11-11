@@ -7,6 +7,7 @@ import { AssaltanteController, SWING_MS, TELEGRAPH_MS } from './assaltanteContro
 import { primeElite } from './testing/eliteTestKit';
 import { ASSALTANTE_MAX_HP, ASSALTANTE_CHASE_SPEED } from './movementDefs';
 import { BOSS_CONFIG } from '../boss/bossConfig';
+import { barrageParams, barragePauseMs } from '../boss/responses';
 
 const STEP = 1000 / 60;
 
@@ -142,6 +143,45 @@ describe('AssaltanteController — barrage', () => {
     expect(enemy.isBarraging).toBe(false);
     expect(enemy.state).toBe('recovering'); // the last strike recovers normally
   });
+
+  it.each([0, 0.75, 1])(
+    'level %s: the shorter pause leaves telegraph intact, strikes never overlap, burst lasts 1-3 s',
+    (level) => {
+      const { strikes, pauseMs } = (() => {
+        const { durationMult } = barrageParams(level);
+        return {
+          strikes: Math.max(1, Math.floor(BOSS_CONFIG.barrageBaseStrikes * durationMult)),
+          pauseMs: barragePauseMs(level),
+        };
+      })();
+      const { bus, opp, enemy } = makeEnemy(100, 0);
+      primeElite(enemy);
+      let clock = 0;
+      const starts: number[] = [];
+      const ends: number[] = [];
+      bus.on('enemy.attack_start', () => starts.push(clock));
+      enemy.startBarrage(strikes, pauseMs);
+      let wasAttacking = false;
+      for (let i = 0; i < 400 && (enemy.isBarraging || enemy.state === 'attacking'); i++) {
+        clock += BSTEP;
+        enemy.step(BSTEP, PLAYER);
+        opp.step(BSTEP);
+        if (wasAttacking && enemy.state !== 'attacking') ends.push(clock);
+        wasAttacking = enemy.state === 'attacking';
+      }
+      expect(starts).toHaveLength(strikes);
+      expect(ends).toHaveLength(strikes);
+      for (let k = 0; k < strikes - 1; k++) {
+        // telegraph (450) + active (150) intact: consecutive starts at least one full strike apart
+        expect(starts[k + 1] - starts[k]).toBeGreaterThanOrEqual(TELEGRAPH_MS + SWING_MS);
+        // no overlap: a strike starts only after the previous one ended
+        expect(starts[k + 1]).toBeGreaterThanOrEqual(ends[k]);
+      }
+      const burst = ends[strikes - 1] - starts[0] + BSTEP;
+      expect(burst).toBeGreaterThanOrEqual(1000);
+      expect(burst).toBeLessThanOrEqual(3000);
+    },
+  );
 
   it('activeRuleId is assaltante.attack on a barrage strike', () => {
     const { enemy } = makeEnemy(100, 0);

@@ -34,6 +34,8 @@ export interface BossConfig {
   bossMaxHp: number;
   barrageBaseStrikes: number;
   barragePauseMs: number;
+  /** Pause between barrage strikes at habit level 1 (level 0 uses barragePauseMs). */
+  barragePauseMinMs: number;
   barrageCooldownMs: number;
   passiveWindowMs: number;
   passiveMaxSpeed: number;
@@ -67,6 +69,7 @@ export const BOSS_CONFIG: BossConfig = {
   bossMaxHp: 400,
   barrageBaseStrikes: 3,
   barragePauseMs: 150,
+  barragePauseMinMs: 0,
   barrageCooldownMs: 6000,
   passiveWindowMs: 1200,
   passiveMaxSpeed: 20,

@@ -17,6 +17,15 @@ export function barrageParams(
   return { chance, durationMult };
 }
 
+/**
+ * Pause between barrage strikes: barragePauseMs at level 0 down to barragePauseMinMs at level 1.
+ * Only the pause shrinks; the telegraph is never touched (fairness ceiling).
+ */
+export function barragePauseMs(level: number, cfg: BossConfig = BOSS_CONFIG): number {
+  const l = Number.isNaN(level) ? 0 : clamp01(level);
+  return cfg.barragePauseMs + (cfg.barragePauseMinMs - cfg.barragePauseMs) * l;
+}
+
 export function advanceMult(level: number, cfg: BossConfig = BOSS_CONFIG): number {
   return 1 + (cfg.advanceMaxMult - 1) * clamp01(level);
 }

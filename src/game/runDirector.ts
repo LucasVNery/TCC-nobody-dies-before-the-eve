@@ -357,12 +357,13 @@ export class RunDirector {
       prng: createPrng((this.runSeed ^ 0xb055) >>> 0),
       config: cfg,
       onBarrage: (strikes, info) => {
-        assaltante.startBarrage(strikes, cfg.barragePauseMs);
+        assaltante.startBarrage(strikes, info.pauseMs);
         this.bus.emit('boss.barrage', {
           strikes,
           chance: info.chance,
           duration_mult: info.durationMult,
           level: info.level,
+          pause_ms: info.pauseMs,
         });
       },
     });

@@ -1,7 +1,7 @@
 // Detects passive-defense windows and decides when to fire a capped barrage.
 import type { Prng } from '../core/prng';
 import { BOSS_CONFIG, type BossConfig } from './bossConfig';
-import { barrageParams } from './responses';
+import { barrageParams, barragePauseMs } from './responses';
 
 export interface BrainView {
   playerBlocking: boolean;
@@ -16,6 +16,8 @@ export interface BarrageInfo {
   chance: number;
   durationMult: number;
   level: number;
+  /** Pause between strikes for this barrage, ms. */
+  pauseMs: number;
 }
 
 export interface BossBrainOptions {
@@ -98,6 +100,11 @@ export class BossBrain {
     this.lastBarrageAtMs = this.elapsedMs;
     // Floor keeps the strikes within base x barrageDurationMaxMult (round gave 5 = 1.67x at level 1).
     const strikes = Math.max(1, Math.floor(cfg.barrageBaseStrikes * durationMult));
-    this.onBarrage(strikes, { chance, durationMult, level: this.level });
+    this.onBarrage(strikes, {
+      chance,
+      durationMult,
+      level: this.level,
+      pauseMs: barragePauseMs(this.level, cfg),
+    });
   }
 }
