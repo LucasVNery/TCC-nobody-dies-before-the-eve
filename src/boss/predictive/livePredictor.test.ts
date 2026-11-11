@@ -101,4 +101,16 @@ describe('LivePredictor', () => {
     for (const c of ['light', 'dodge', 'light', 'heavy', 'dodge', 'light'] as const) noReset.observe(CTX, c);
     expect(noReset.predict(CTX)[got.top1]).not.toBeCloseTo(got.p1, 6);
   });
+
+  it('accepts every version of a set and ignores the others (0.0.7 data feeds the current version)', () => {
+    const train = (versions: readonly string[], sessionVersion: string) => {
+      const p = new LivePredictor({ playerId: 'p1', gameVersion: versions });
+      p.apply(ev('session.start', { game_version: sessionVersion }));
+      for (let i = 0; i < 6; i++) p.apply(dodge());
+      return p.predict(CTX).p1;
+    };
+    const uniform = 1 / 9;
+    expect(train(['0.0.7', '0.0.10'], '0.0.7')).toBeGreaterThan(uniform);
+    expect(train(['0.0.7', '0.0.10'], '0.0.5')).toBeCloseTo(uniform, 12);
+  });
 });

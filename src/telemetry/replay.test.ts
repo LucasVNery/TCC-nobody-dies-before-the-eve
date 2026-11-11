@@ -206,6 +206,13 @@ describe('replay game-version filter', () => {
     expect(filtered.accumulator.snapshot('room.exit')).toEqual(onlyNew.snapshot('room.exit'));
   });
 
+  it('a set of versions keeps every session whose version is in it', () => {
+    const both = rebuildProfileWithStats(log, 'p', { gameVersion: ['0.0.4', '0.0.5'] });
+    expect(both.excludedSessions).toBe(1); // only the session with no session.start
+    const none = rebuildProfileWithStats(log, 'p', { gameVersion: [] });
+    expect(none.excludedSessions).toBe(3);
+  });
+
   it('an obs.reset in an excluded session does not wipe the compatible history', () => {
     const withReset = [...log, ev('old', 3, 'obs.reset')];
     const a = rebuildProfileWithStats(withReset, 'p', { gameVersion: '0.0.5' }).accumulator.snapshot('room.exit');

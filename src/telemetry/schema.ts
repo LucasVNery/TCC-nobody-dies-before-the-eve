@@ -17,6 +17,19 @@ export const SCHEMA_VERSION = 2 as const;
 export const GAME_VERSION = '0.0.10';
 
 /**
+ * Game versions whose logs feed the player's profile, habit evidence and predictor in the current version. The player
+ * side (hp, stamina, weapons, dash, defense, hitboxes) is identical from 0.0.7 on; later versions only changed the
+ * enemy side (archer, wisdom tuning, predictive boss), which the profile reads as the player's own behaviour. Older
+ * versions (0.0.1+5a, 0.0.5, 0.0.6) had other player mechanics and stay in the log without feeding anything.
+ */
+export const ACCEPTED_GAME_VERSIONS: readonly string[] = ['0.0.7', '0.0.8', '0.0.9', '0.0.10'];
+
+/** True when `actual` (a session's game_version, possibly missing) is `accepted` (one version or a set). */
+export function versionAccepted(actual: unknown, accepted: string | readonly string[]): boolean {
+  return typeof accepted === 'string' ? actual === accepted : typeof actual === 'string' && accepted.includes(actual);
+}
+
+/**
  * Configuration revision, written into every session.start next to windows_ms and enemy_config
  * (0.0.8-c1: enemy wisdom — WISDOM_TIERS and PRESSURE_CONFIG; 0.0.9-c1: predictive boss — PREDICTIVE curves;
  * 0.0.10-c1: boss in run 1 — 27-context predictor, provisional habits, W floor, faster barrage).

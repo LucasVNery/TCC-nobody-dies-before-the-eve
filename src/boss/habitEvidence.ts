@@ -1,7 +1,7 @@
 // Incremental fold of the NDJSON event log into per-run habit tallies. Pure: no Phaser, no I/O.
 
 import { DODGE } from '../combat/actionDefs';
-import type { LoggedEvent } from '../telemetry/schema';
+import { versionAccepted, type LoggedEvent } from '../telemetry/schema';
 import { BOSS_CONFIG } from './bossConfig';
 import type { BossConfig } from './bossConfig';
 
@@ -32,12 +32,12 @@ interface RunState {
 
 export class HabitEvidence {
   private readonly playerId: string;
-  private readonly gameVersion: string;
+  private readonly gameVersion: string | readonly string[];
   private readonly config: BossConfig;
   private readonly sessions = new Map<string, { accepted: boolean; dodgeCooldown: number }>();
   private readonly byRun = new Map<number, RunState>();
 
-  constructor(opts: { playerId: string; gameVersion: string; config?: BossConfig }) {
+  constructor(opts: { playerId: string; gameVersion: string | readonly string[]; config?: BossConfig }) {
     this.playerId = opts.playerId;
     this.gameVersion = opts.gameVersion;
     this.config = opts.config ?? BOSS_CONFIG;
@@ -64,7 +64,7 @@ export class HabitEvidence {
     if (e.type === 'session.start') {
       const w = e.windows_ms as { dodge_cooldown?: unknown } | undefined;
       const cd = typeof w?.dodge_cooldown === 'number' ? w.dodge_cooldown : DODGE.cooldownMs;
-      this.sessions.set(e.session_id, { accepted: e.game_version === this.gameVersion, dodgeCooldown: cd });
+      this.sessions.set(e.session_id, { accepted: versionAccepted(e.game_version, this.gameVersion), dodgeCooldown: cd });
       return;
     }
     const session = this.sessions.get(e.session_id);

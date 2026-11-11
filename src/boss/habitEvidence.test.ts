@@ -131,6 +131,14 @@ describe('HabitEvidence', () => {
     expect(h.facedBoss).toBe(false);
   });
 
+  it('accepts every version of a set (0.0.7 sessions count in the current version)', () => {
+    const b7 = new LogBuilder('p1', 's7', '0.0.7').sessionStart().runStart(0).defense('dodge');
+    const b5 = new LogBuilder('p1', 's5', '0.0.5').sessionStart().runStart(1).defense('dodge');
+    const h = new HabitEvidence({ playerId: 'p1', gameVersion: ['0.0.7', V] });
+    h.applyAll([...b7.events, ...b5.events]);
+    expect(h.runs().map((r) => r.runIdx)).toEqual([0]);
+  });
+
   it('is incremental: applyAll(a ++ b) equals applyAll(a); applyAll(b)', () => {
     const b = new LogBuilder().sessionStart().runStart(0).distance(1, 2).dodge(0).dodge(END + 20)
       .defense('parry').runEnd().runStart(1).defense('dodge').bossEntry();

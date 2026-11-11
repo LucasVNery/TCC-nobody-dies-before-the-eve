@@ -6,7 +6,7 @@ import { RecordingProfile } from './recordingProfile';
 import { TelemetryRecorder } from './telemetryRecorder';
 import type { AbandonedRun } from './abandonedRun';
 import type { LoggedEvent } from './schema';
-import { GAME_VERSION } from './schema';
+import { ACCEPTED_GAME_VERSIONS } from './schema';
 import { HabitEvidence } from '../boss/habitEvidence';
 import { planBoss } from '../boss/bossPlanner';
 import type { BossConfig } from '../boss/bossConfig';
@@ -85,7 +85,7 @@ export function createTelemetryStack(opts: TelemetryStackOptions): TelemetryStac
   const boss = opts.boss;
   let evidence: HabitEvidence | null = null;
   if (boss) {
-    evidence = new HabitEvidence({ playerId: opts.playerId, gameVersion: GAME_VERSION, config: boss.config });
+    evidence = new HabitEvidence({ playerId: opts.playerId, gameVersion: ACCEPTED_GAME_VERSIONS, config: boss.config });
     evidence.applyAll(opts.history ?? []);
     // Subscribed before session.start is logged: the evidence learns the session's version from it.
     const live = evidence;
@@ -94,7 +94,7 @@ export function createTelemetryStack(opts: TelemetryStackOptions): TelemetryStac
   let predictor: LivePredictor | null = null;
   let predictiveWisdom: (() => number) | null = null;
   if (boss && opts.predictiveBoss) {
-    const model = new LivePredictor({ playerId: opts.playerId, gameVersion: GAME_VERSION });
+    const model = new LivePredictor({ playerId: opts.playerId, gameVersion: ACCEPTED_GAME_VERSIONS });
     model.applyAll(opts.history ?? []);
     // Same as the evidence: subscribed before session.start, so the predictor learns the session's version from it.
     recorder.subscribe((e) => model.apply(e));

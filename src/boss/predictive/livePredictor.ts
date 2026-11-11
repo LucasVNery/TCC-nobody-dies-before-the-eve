@@ -5,7 +5,7 @@ import { createContextNgram, type ContextPredictor } from '../../predictor/conte
 import { RESPONSE_CLASSES, ResponseTracker, type ResponseClass, type ResponseContext } from '../../predictor/response';
 import { top1 } from '../../predictor/types';
 import { orderEvents } from '../../telemetry/replay';
-import type { LoggedEvent } from '../../telemetry/schema';
+import { versionAccepted, type LoggedEvent } from '../../telemetry/schema';
 
 export interface LivePrediction {
   top1: ResponseClass;
@@ -16,13 +16,13 @@ export interface LivePrediction {
 
 export class LivePredictor {
   private readonly playerId: string;
-  private readonly gameVersion: string;
+  private readonly gameVersion: string | readonly string[];
   private readonly sessions = new Map<string, boolean>();
   private readonly tracker: ResponseTracker;
   private readonly model: ContextPredictor = createContextNgram();
   private runIdx: number | null = null;
 
-  constructor(opts: { playerId: string; gameVersion: string }) {
+  constructor(opts: { playerId: string; gameVersion: string | readonly string[] }) {
     this.playerId = opts.playerId;
     this.gameVersion = opts.gameVersion;
     // Runs without decisions yield none, so no empty-run list is needed for an incremental feed.
@@ -38,7 +38,7 @@ export class LivePredictor {
   apply(e: LoggedEvent): void {
     if (e.player_id !== this.playerId) return;
     if (e.type === 'session.start') {
-      this.sessions.set(e.session_id, e.game_version === this.gameVersion);
+      this.sessions.set(e.session_id, versionAccepted(e.game_version, this.gameVersion));
       return;
     }
     if (!this.sessions.get(e.session_id)) return;

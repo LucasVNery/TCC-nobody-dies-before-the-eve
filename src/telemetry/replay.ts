@@ -3,7 +3,7 @@ import { ProfileAccumulator, DEFENSIVE_LABELS, type DefensiveLabel } from '../pr
 import type { ProfileSink } from '../profile/profileSink';
 import type { ProfileOutcome } from '../profile/types';
 import { ACTION_TYPES, WEAPON_IDS, type ActionType } from '../combat/actionRegistry';
-import type { LoggedEvent } from './schema';
+import { versionAccepted, type LoggedEvent } from './schema';
 
 /**
  * Chronological order: sessions by their session.start `wall_clock_iso`
@@ -48,13 +48,13 @@ export interface ReplayOptions {
    * analysis) but are not mixed into the trait/state estimates. A session without a session.start, or one with no
    * game_version, counts as another version.
    */
-  gameVersion?: string;
+  gameVersion?: string | readonly string[];
 }
 
 /** The events of the sessions whose session.start carries `gameVersion`; the count of sessions left out. */
 function ofGameVersion(
   events: readonly LoggedEvent[],
-  gameVersion: string,
+  gameVersion: string | readonly string[],
 ): { kept: LoggedEvent[]; excluded: number } {
   const versionOf = new Map<string, unknown>();
   const sessions = new Set<string>();
@@ -62,7 +62,7 @@ function ofGameVersion(
     sessions.add(e.session_id);
     if (e.type === 'session.start') versionOf.set(e.session_id, e.game_version);
   }
-  const excludedIds = new Set([...sessions].filter((id) => versionOf.get(id) !== gameVersion));
+  const excludedIds = new Set([...sessions].filter((id) => !versionAccepted(versionOf.get(id), gameVersion)));
   return { kept: events.filter((e) => !excludedIds.has(e.session_id)), excluded: excludedIds.size };
 }
 
