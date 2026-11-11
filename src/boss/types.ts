@@ -12,6 +12,8 @@ export interface BossAdaptRecord {
   runs_window: number;
   confidence: number | null;
   active: boolean;
+  /** True when the level in force comes from the run in progress, not from confirmed (closed) runs. */
+  provisional: boolean;
 }
 
 export interface BossPlan {

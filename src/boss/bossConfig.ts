@@ -12,6 +12,8 @@ export interface BossConfig {
   enterConfidence: number;
   exitConfidence: number;
   maxActive: number;
+  /** Fixed response level of a habit that qualifies on the run in progress only (not yet confirmed). */
+  provisionalLevel: number;
   // Evidence per run
   minLabels: number;
   minNearSeconds: number;
@@ -48,6 +50,7 @@ export const BOSS_CONFIG: BossConfig = {
   enterConfidence: 0.6,
   exitConfidence: 0.4,
   maxActive: 2,
+  provisionalLevel: 0.75,
   minLabels: 8,
   minNearSeconds: 20,
   farNearFractionMax: 0.15,

@@ -10,6 +10,7 @@ import { RunDirector, PLAYER_START } from './runDirector';
 import type { GameEvents } from '../core/events';
 import { BOSS_CONFIG, type BossConfig } from '../boss/bossConfig';
 import type { BossAdaptRecord, BossPlan, HabitLevels } from '../boss/types';
+import { planBoss as realPlanBoss } from '../boss/bossPlanner';
 import { TelemetryRecorder } from '../telemetry/telemetryRecorder';
 
 const STEP = 16;
@@ -22,7 +23,7 @@ const WATCHED = [
 const ZERO: HabitLevels = { far: 0, passive_defense: 0, dodge_abuse: 0, retreat_only: 0, reflex_dash: 0 };
 
 function record(habit: BossAdaptRecord['habit'], level: number, active = true): BossAdaptRecord {
-  return { habit, level, runs_qualifying: 3, runs_window: 5, confidence: 0.8, active };
+  return { habit, level, runs_qualifying: 3, runs_window: 5, confidence: 0.8, active, provisional: false };
 }
 
 function plan(levels: Partial<HabitLevels>, records: BossAdaptRecord[] = []): BossPlan {
@@ -434,5 +435,29 @@ describe('RunDirector — playtest shortcuts', () => {
     d.director.debugEnterBoss();
     d.director.debugBarrage();
     expect(d.encounter.assaltante.isBarraging).toBe(true);
+  });
+
+  describe('first fight, real planBoss on run-in-progress evidence', () => {
+    const openTally = (over: object) => ({
+      runIdx: 1, nearNum: 0, nearDen: 0, dodge: 0, block: 0, parry: 0, retreat: 0, reflexDashes: 0, closed: false, ...over,
+    });
+    const realPlan = (over: object) => realPlanBoss({ runs: () => [openTally(over)] }, { confidence: () => 1 });
+
+    it('with enough evidence the boss adapts and emits boss.adapt provisional: true', () => {
+      const d = makeDirector({ plan: realPlan({ dodge: 9 }) });
+      d.director.start();
+      killEnemy(d);
+      const adapts = payloads<BossAdaptRecord>(d.events, 'boss.adapt');
+      expect(adapts).toHaveLength(1);
+      expect(adapts[0]).toMatchObject({ habit: 'dodge_abuse', level: 0.75, provisional: true });
+      expect(cooldownIs(d.encounter.player, 3000 - 1)).toBe(false);
+    });
+
+    it('without evidence it does not emit boss.adapt', () => {
+      const d = makeDirector({ plan: realPlan({ dodge: 3 }) });
+      d.director.start();
+      killEnemy(d);
+      expect(payloads(d.events, 'boss.adapt')).toHaveLength(0);
+    });
   });
 });

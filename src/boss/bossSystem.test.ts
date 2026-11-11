@@ -70,33 +70,40 @@ const applied = (e: LoggedEvent) => e.applied as { dash_cooldown_ms: number; adv
 const levels = (e: LoggedEvent) => e.levels as Record<string, number>;
 
 describe('profile-to-boss system with synthetic agents (seed 4242, BOSS_CONFIG_DEMO)', () => {
-  it('the first boss fight of every agent is collection only', () => {
+  it('the first boss fight of every agent adapts only provisionally (run-in-progress evidence)', () => {
     const reached: string[] = [];
     for (const log of allLogs()) {
       const { events, styleId: id } = log;
       const i = events.findIndex(isEntry);
       if (i < 0) continue; // paciente and repetitivo never clear an encounter in 8 runs
       reached.push(id);
-      const first = events[i];
-      expect(applied(first), id).toEqual({ dash_cooldown_ms: BASE_COOLDOWN_MS, advance_mult: 1 });
-      expect(Object.values(levels(first)).every((v) => v === 0), id).toBe(true);
-      expect(events.slice(0, i + 1).some((e) => e.type === 'boss.adapt'), id).toBe(false);
-      // Nothing adapted in that fight either.
-      expect(fights(events)[0].adapts, id).toHaveLength(0);
+      const first = fights(events)[0];
+      // Closed-run habits cannot exist yet: every response in the first fight is provisional and within the caps.
+      for (const a of first.adapts) {
+        expect(a.provisional, id).toBe(true);
+        expect(a.level, id).toBe(BOSS_CONFIG_DEMO.provisionalLevel);
+        expect(a.advance_mult as number, id).toBeLessThanOrEqual(1.4);
+      }
+      expect(first.adapts.length, id).toBeLessThanOrEqual(BOSS_CONFIG_DEMO.maxActive);
+      expect(Object.values(levels(first.entry)).some((v) => v > 0), id).toBe(first.adapts.length > 0);
     }
     expect(reached).toEqual(expect.arrayContaining(['agressivo', 'evasivo', 'bloqueador']));
   });
 
-  // Retreat is the default label of an unanswered window and no longer dilutes the dodge share: the evasivo has
-  // too few real defenses (dodge+block+parry < minLabels) for dodge_abuse, so its habits are far and retreat_only,
-  // both answered by the boss advancing faster. The dash-cooldown response is covered by the habits/responses units.
+  // The evasivo's habits far and retreat_only are answered by the boss advancing faster. The dash-cooldown response
+  // is covered by the habits/responses units.
   it('evasivo: a later boss entry answers its distance and retreat habits with a faster advance', () => {
     const fs = fights(played('evasivo', EVASIVO_DODGE).events);
     const adapts = fs.slice(1).flatMap((f) => f.adapts.filter((a) => a.habit === 'far' || a.habit === 'retreat_only'));
     expect(adapts.length).toBeGreaterThan(0);
     expect(adapts.some((a) => (a.advance_mult as number) > 1)).toBe(true);
     for (const a of adapts) expect(a.advance_mult as number).toBeLessThanOrEqual(1.4);
-    expect(fs.flatMap((f) => f.adapts).some((a) => a.habit === 'dodge_abuse')).toBe(false);
+    // Since the first fight adapts on the open run, the boss's own behaviour changes the later runs: dodge_abuse may
+    // now appear (provisional or confirmed), always within the caps.
+    for (const a of fs.flatMap((f) => f.adapts).filter((x) => x.habit === 'dodge_abuse')) {
+      expect(a.advance_mult as number).toBeLessThanOrEqual(1.4);
+      expect(a.dash_cooldown_ms as number).toBeLessThanOrEqual(4000);
+    }
   });
 
   it('bloqueador: passive_defense becomes active; no barrage while it is not', () => {

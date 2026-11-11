@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOSS_CONFIG, BOSS_CONFIG_DEMO } from './bossConfig';
-import { evaluateHabits, type ConfidenceSource } from './habits';
+import { evaluateHabits, evaluateProvisional, type ConfidenceSource } from './habits';
 import type { RunTally } from './habitEvidence';
 
 function tally(runIdx: number, over: Partial<RunTally> = {}): RunTally {
@@ -167,5 +167,35 @@ describe('retreat is the default label (dodge/block shares ignore it)', () => {
   it('retreat_only needs enough labels in total and retreat as the majority', () => {
     expect(state(runs(5, { dodge: 2, retreat: 3 }), 'retreat_only').valid).toBe(false); // 5 < minLabels
     expect(state(runs(5, { dodge: 6, retreat: 3 }), 'retreat_only').valid).toBe(false); // retreat not the majority
+  });
+});
+
+describe('evaluateProvisional', () => {
+  const open = (over: Partial<RunTally>) => tally(1, { closed: false, ...over });
+  const find = (rs: RunTally[], h: string, cfg = BOSS_CONFIG) => evaluateProvisional(rs, cfg).find((s) => s.habit === h)!;
+
+  it('no open run: every habit at level 0', () => {
+    const r = evaluateProvisional([tally(1, { dodge: 10 })]);
+    expect(r).toHaveLength(5);
+    expect(r.every((s) => s.level === 0 && !s.valid)).toBe(true);
+  });
+
+  it('dodge-only open run with enough labels qualifies at provisionalLevel', () => {
+    const s = find([open({ dodge: 9 })], 'dodge_abuse');
+    expect(s).toMatchObject({ valid: true, level: BOSS_CONFIG.provisionalLevel, qualifying: 1, windowRuns: 1 });
+  });
+
+  it('below minLabels: level 0', () => {
+    expect(find([open({ dodge: 3 })], 'dodge_abuse').level).toBe(0);
+  });
+
+  it('reflex_dash uses the open run dashes (>= reflexMinCount)', () => {
+    expect(find([open({ reflexDashes: 10 })], 'reflex_dash').level).toBe(0.75);
+    expect(find([open({ reflexDashes: 9 })], 'reflex_dash').level).toBe(0);
+  });
+
+  it('uses only the last open run and ignores closed ones', () => {
+    const rs = [tally(1, { dodge: 10 }), tally(2, { closed: false, dodge: 1, block: 9 })];
+    expect(find(rs, 'dodge_abuse').level).toBe(0);
   });
 });

@@ -99,3 +99,21 @@ export function evaluateHabits(
     h === 'reflex_dash' ? evaluateReflex(closed, cfg) : evaluateDimension(h, closed, profile, cfg),
   );
 }
+
+/**
+ * Provisional states from the run in progress only (the last run with closed === false): same per-run thresholds
+ * as confirmed habits, but no enterRuns, no profile confidence, no hysteresis. A qualifying habit gets the fixed
+ * cfg.provisionalLevel; no open run or no evidence gives level 0.
+ */
+export function evaluateProvisional(runs: readonly RunTally[], cfg: BossConfig = BOSS_CONFIG): HabitState[] {
+  const open = runs.filter((r) => !r.closed).sort((a, b) => a.runIdx - b.runIdx).pop();
+  return HABIT_ORDER.map((habit): HabitState => {
+    const qualifies = open !== undefined && (habit === 'reflex_dash'
+      ? open.reflexDashes >= cfg.reflexMinCount
+      : runStatus(habit, open, cfg) === 'qualifies');
+    return {
+      habit, valid: qualifies, level: qualifies ? cfg.provisionalLevel : 0,
+      qualifying: qualifies ? 1 : 0, windowRuns: open ? 1 : 0, confidence: null,
+    };
+  });
+}

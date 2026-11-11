@@ -99,7 +99,7 @@ describe('TelemetryRecorder', () => {
       },
     });
     bus.emit('boss.adapt', {
-      habit: 'dodge_abuse', level: 0.5, runs_qualifying: 3, runs_window: 5, confidence: 0.7, active: true,
+      habit: 'dodge_abuse', level: 0.5, runs_qualifying: 3, runs_window: 5, confidence: 0.7, active: true, provisional: false,
       dash_cooldown_ms: 3250, advance_mult: 1.2,
     });
     bus.emit('boss.barrage', { strikes: 4, chance: 0.5, duration_mult: 1.5, level: 1 });
@@ -111,7 +111,7 @@ describe('TelemetryRecorder', () => {
     });
     const [adapt] = ofType(events, 'boss.adapt');
     expect(adapt).toMatchObject({
-      habit: 'dodge_abuse', level: 0.5, runs_qualifying: 3, runs_window: 5, confidence: 0.7, active: true,
+      habit: 'dodge_abuse', level: 0.5, runs_qualifying: 3, runs_window: 5, confidence: 0.7, active: true, provisional: false,
       dash_cooldown_ms: 3250, advance_mult: 1.2, run_idx: 0,
     });
     expect(adapt.ctx).toMatchObject({ e_hp: 160 });
