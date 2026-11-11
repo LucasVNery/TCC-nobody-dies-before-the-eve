@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { LoggedEvent } from '../telemetry/schema';
-import { ALPHABET, DECISION_CLASSES, decisionsOf } from './symbols';
+import { ALPHABET, DECISION_CLASSES, decisionsOf, staminaBand, STAMINA_BANDS } from './symbols';
 
 let seq = 0;
 function ev(type: string, extra: Record<string, unknown> = {}, over: Record<string, unknown> = {}): LoggedEvent {
@@ -71,5 +71,18 @@ describe('decisionsOf', () => {
     ];
     const out = decisionsOf(evs, 'p1', [3]);
     expect(out).toEqual([{ runIdx: 1, encIdx: 2, tMs: 55, symbol: 'light|near|neutral' }]);
+  });
+});
+
+describe('staminaBand', () => {
+  it('thresholds at 30 and 75; NaN and negative are empty', () => {
+    expect(staminaBand(29.9)).toBe('empty');
+    expect(staminaBand(30)).toBe('low');
+    expect(staminaBand(74.9)).toBe('low');
+    expect(staminaBand(75)).toBe('ok');
+    expect(staminaBand(150)).toBe('ok');
+    expect(staminaBand(NaN)).toBe('empty');
+    expect(staminaBand(-5)).toBe('empty');
+    expect(STAMINA_BANDS).toEqual(['empty', 'low', 'ok']);
   });
 });

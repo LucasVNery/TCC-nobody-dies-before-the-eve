@@ -10,16 +10,26 @@ function ev(type: string, extra: Record<string, unknown> = {}, over: Record<stri
     run_idx: 0, room_idx: 0, enc_idx: 0, type, ...extra, ...over,
   } as LoggedEvent;
 }
-const ctx = (dist: number, e_state: string) => ({ ctx: { dist, e_state } });
+const ctx = (dist: number, e_state: string, p_stam = 150) => ({ ctx: { dist, e_state, p_stam } });
 const dec = (events: LoggedEvent[], empty: number[] = []) => responseDecisionsOf(events, 'p1', empty);
 
 describe('constants', () => {
-  it('classes unique, no cancel; 9 contexts', () => {
+  it('classes unique, no cancel; 27 contexts', () => {
     expect(new Set(RESPONSE_CLASSES).size).toBe(RESPONSE_CLASSES.length);
     expect(RESPONSE_CLASSES).not.toContain('cancel' as never);
     expect(RESPONSE_CLASSES.slice(-4)).toEqual(['dodge', 'block', 'parry', 'retreat']);
-    expect(CONTEXTS.length).toBe(9);
-    expect(new Set(CONTEXTS).size).toBe(9);
+    expect(CONTEXTS.length).toBe(27);
+    expect(new Set(CONTEXTS).size).toBe(27);
+    expect(CONTEXTS).toContain('near|telegraph|empty');
+  });
+});
+
+describe('stamina in context', () => {
+  it('uses p_stam band; missing or non-numeric p_stam yields no decision', () => {
+    const d = dec([ev('player.action', { actionType: 'light' }, ctx(50, 'idle', 20) as never)]);
+    expect(d[0].ctx).toBe('near|neutral|empty');
+    expect(dec([ev('player.action', { actionType: 'light' }, { ctx: { dist: 50, e_state: 'idle' } } as never)])).toEqual([]);
+    expect(dec([ev('player.action', { actionType: 'light' }, { ctx: { dist: 50, e_state: 'idle', p_stam: 'x' } } as never)])).toEqual([]);
   });
 });
 
@@ -27,7 +37,7 @@ describe('responseDecisionsOf', () => {
   it('maps action to class and context', () => {
     const d = dec([ev('player.action', { actionType: 'light' }, ctx(50, 'attacking') as never)]);
     expect(d).toHaveLength(1);
-    expect(d[0]).toMatchObject({ cls: 'light', ctx: 'near|telegraph', runIdx: 0, encIdx: 0, tMs: 100 });
+    expect(d[0]).toMatchObject({ cls: 'light', ctx: 'near|telegraph|ok', runIdx: 0, encIdx: 0, tMs: 100 });
   });
 
   it('dodge counted once via player.dodge', () => {
@@ -36,14 +46,14 @@ describe('responseDecisionsOf', () => {
       ev('player.defense', { label: 'dodge' }, ctx(100, 'idle') as never),
     ]);
     expect(d.map((x) => x.cls)).toEqual(['dodge']);
-    expect(d[0].ctx).toBe('mid|neutral');
+    expect(d[0].ctx).toBe('mid|neutral|ok');
   });
 
   it('block, parry, retreat from player.defense', () => {
     for (const label of ['block', 'parry', 'retreat']) {
       const d = dec([ev('player.defense', { label }, ctx(300, 'recovering') as never)]);
       expect(d.map((x) => x.cls)).toEqual([label]);
-      expect(d[0].ctx).toBe('far|recovering');
+      expect(d[0].ctx).toBe('far|recovering|ok');
     }
   });
 
@@ -69,7 +79,7 @@ describe('responseDecisionsOf', () => {
         ev('player.defense', { label }, ctx(50, 'recovering') as never),
       ]);
       expect(d.map((x) => x.cls)).toEqual([label]);
-      expect(d[0].ctx).toBe('near|telegraph');
+      expect(d[0].ctx).toBe('near|telegraph|ok');
     }
   });
 
@@ -79,7 +89,7 @@ describe('responseDecisionsOf', () => {
       ev('player.defense', { label: 'block' }, ctx(50, 'recovering') as never),
       ev('player.defense', { label: 'block' }, ctx(300, 'recovering') as never),
     ]);
-    expect(d.map((x) => x.ctx)).toEqual(['near|telegraph', 'far|recovering']);
+    expect(d.map((x) => x.ctx)).toEqual(['near|telegraph|ok', 'far|recovering|ok']);
   });
 
   it('D1: a combo with two attack_start events gives each defense its own context', () => {
@@ -89,7 +99,7 @@ describe('responseDecisionsOf', () => {
       ev('enemy.attack_start', { kind: 'combo', hit: 2 }, ctx(100, 'attacking') as never),
       ev('player.defense', { label: 'parry' }, ctx(100, 'recovering') as never),
     ]);
-    expect(d.map((x) => x.ctx)).toEqual(['near|telegraph', 'mid|telegraph']);
+    expect(d.map((x) => x.ctx)).toEqual(['near|telegraph|ok', 'mid|telegraph|ok']);
   });
 
   it('D1: the pending attack context does not cross an encounter or run boundary', () => {
@@ -97,7 +107,7 @@ describe('responseDecisionsOf', () => {
       ev('enemy.attack_start', { kind: 'swing' }, ctx(50, 'attacking') as never),
       ev('player.defense', { label: 'block' }, { ...ctx(300, 'recovering'), enc_idx: 1 } as never),
     ]);
-    expect(d[0].ctx).toBe('far|recovering');
+    expect(d[0].ctx).toBe('far|recovering|ok');
   });
 
   it('D2: a retreat in a window that already holds a dodge is dropped; the dodge stays', () => {
@@ -132,7 +142,7 @@ describe('ResponseTracker', () => {
       ev('enemy.attack_start', { kind: 'swing' }, ctx(50, 'attacking') as never),
       ev('player.defense', { label: 'block' }, ctx(50, 'recovering') as never),
     ]);
-    expect(d.map((x) => x.ctx)).toEqual(['near|telegraph']);
+    expect(d.map((x) => x.ctx)).toEqual(['near|telegraph|ok']);
   });
 
   it('push returns null for attack_start, other players and empty runs', () => {
@@ -156,7 +166,7 @@ describe('ResponseTracker', () => {
       ev('enemy.attack_start', { kind: 'swing' }, ctx(50, 'attacking') as never),
       ev('player.defense', { label: 'block' }, { ...ctx(300, 'recovering'), run_idx: 1 } as never),
     ]);
-    expect(d[0].ctx).toBe('far|recovering');
+    expect(d[0].ctx).toBe('far|recovering|ok');
   });
 
   it('matches responseDecisionsOf on a pseudo-random stream', () => {

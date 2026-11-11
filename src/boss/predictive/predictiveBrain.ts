@@ -55,7 +55,8 @@ export class PredictiveBrain {
     const { predictor, w, prng, setAdvice, emit } = this.opts;
     // "How will the player answer my next attack from this band": block/parry/retreat are logged in the telegraph
     // context (rule D1), which is also where the counters act.
-    const pred = predictor.predict(`${distBand(distance)}|${enemyPhase('attacking')}`);
+    // Stamina is not yet known to the brain (wired later): assume 'ok'.
+    const pred = predictor.predict(`${distBand(distance)}|${enemyPhase('attacking')}|ok`);
     const d = decide({ top1: pred.top1, p1: pred.p1, w, prng });
     emit({
       top1: pred.top1,

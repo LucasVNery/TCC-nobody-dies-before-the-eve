@@ -1,20 +1,22 @@
 // src/predictor/response.ts
-// Response target: the player's response class given an already-known context (band x enemy phase).
+// Response target: the player's response class given an already-known context (band x enemy phase x stamina band).
 // Pure: no I/O, no clocks, no randomness.
 
 import { ACTION_TYPES, type ActionType } from '../combat/actionRegistry';
 import { orderEvents } from '../telemetry/replay';
 import type { LoggedEvent } from '../telemetry/schema';
-import { DIST_BANDS, ENEMY_PHASES, distBand, enemyPhase } from './symbols';
+import { DIST_BANDS, ENEMY_PHASES, STAMINA_BANDS, distBand, enemyPhase, staminaBand } from './symbols';
 
 export type ResponseClass = ActionType | 'dodge' | 'block' | 'parry' | 'retreat';
 
 export const RESPONSE_CLASSES: readonly ResponseClass[] = [...ACTION_TYPES, 'dodge', 'block', 'parry', 'retreat'];
 
-/** Context string "<band>|<phase>". */
+/** Context string "<band>|<phase>|<stamina>". */
 export type ResponseContext = string;
 
-export const CONTEXTS: readonly ResponseContext[] = DIST_BANDS.flatMap((b) => ENEMY_PHASES.map((p) => `${b}|${p}`));
+export const CONTEXTS: readonly ResponseContext[] = DIST_BANDS.flatMap((b) =>
+  ENEMY_PHASES.flatMap((p) => STAMINA_BANDS.map((s) => `${b}|${p}|${s}`)),
+);
 
 export interface ResponseDecision {
   runIdx: number;
@@ -41,10 +43,17 @@ function classOf(e: LoggedEvent): ResponseClass | undefined {
   return undefined;
 }
 
+/** The single context function: used by training (ResponseTracker) and by the live query. */
+export function contextString(dist: number, eState: string, pStam: number): ResponseContext {
+  return `${distBand(dist)}|${enemyPhase(eState)}|${staminaBand(pStam)}`;
+}
+
 function contextOf(e: LoggedEvent): ResponseContext | undefined {
-  const ctx = e.ctx as { dist?: unknown; e_state?: unknown } | undefined;
-  if (!ctx || typeof ctx.dist !== 'number' || typeof ctx.e_state !== 'string') return undefined;
-  return `${distBand(ctx.dist)}|${enemyPhase(ctx.e_state)}`;
+  const ctx = e.ctx as { dist?: unknown; e_state?: unknown; p_stam?: unknown } | undefined;
+  if (!ctx || typeof ctx.dist !== 'number' || typeof ctx.e_state !== 'string' || typeof ctx.p_stam !== 'number') {
+    return undefined;
+  }
+  return contextString(ctx.dist, ctx.e_state, ctx.p_stam);
 }
 
 /**

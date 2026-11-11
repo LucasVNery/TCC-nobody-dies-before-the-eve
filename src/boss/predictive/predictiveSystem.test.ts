@@ -175,7 +175,7 @@ function nextDecisionMatch(events: readonly LoggedEvent[], playerId: string): { 
   let total = 0;
   for (const p of ordered) {
     if (p.type !== 'boss.prediction' || p.acted !== true) continue;
-    const next = decisions.find((x) => x.session === p.session_id && x.d.runIdx === p.run_idx && x.d.tMs > p.t_ms && x.d.ctx.endsWith('|telegraph'));
+    const next = decisions.find((x) => x.session === p.session_id && x.d.runIdx === p.run_idx && x.d.tMs > p.t_ms && x.d.ctx.split('|')[1] === 'telegraph');
     if (!next) continue; // the run ended before the agent decided anything else
     total++;
     if (next.d.cls === p.used_class) matched++;

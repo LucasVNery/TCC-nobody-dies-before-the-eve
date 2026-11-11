@@ -13,11 +13,11 @@ function ev(type: string, extra: Record<string, unknown> = {}, over: Record<stri
   } as LoggedEvent;
 }
 const session = (over: Record<string, unknown> = {}) => ev('session.start', { game_version: V }, over);
-const ctxNear = { ctx: { dist: 50, e_state: 'idle' } }; // near|neutral
+const ctxNear = { ctx: { dist: 50, e_state: 'idle', p_stam: 150 } }; // near|neutral|ok
 const dodge = (over: Record<string, unknown> = {}) => ev('player.dodge', {}, { ...ctxNear, ...over });
 const action = (t: string, over: Record<string, unknown> = {}) => ev('player.action', { actionType: t }, { ...ctxNear, ...over });
 const make = () => new LivePredictor({ playerId: 'p1', gameVersion: V });
-const CTX = 'near|neutral';
+const CTX = 'near|neutral|ok';
 
 describe('LivePredictor', () => {
   it('empty model: uniform, p1 = 1/9, entropy log2(9), no NaN', () => {
@@ -62,7 +62,7 @@ describe('LivePredictor', () => {
     const b = make();
     for (const e of evs) b.apply(e);
     expect(a.predict(CTX)).toEqual(b.predict(CTX));
-    expect(a.predict('far|telegraph')).toEqual(b.predict('far|telegraph'));
+    expect(a.predict('far|telegraph|ok')).toEqual(b.predict('far|telegraph|ok'));
   });
 
   it('applyAll sorts a shuffled history (cloud merged with local) into log order', () => {
