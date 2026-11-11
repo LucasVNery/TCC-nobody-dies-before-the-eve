@@ -7,8 +7,8 @@ import { LivePredictor } from './livePredictor';
 import type { ResponseClass } from '../../predictor/response';
 import type { Prng } from '../../core/prng';
 
-const free = { bossFree: true, distance: 50, playerBlocking: false };
-const busy = { bossFree: false, distance: 50, playerBlocking: false };
+const free = { bossFree: true, distance: 50, playerBlocking: false, stamina: 150 };
+const busy = { bossFree: false, distance: 50, playerBlocking: false, stamina: 150 };
 const seqPrng = (vals: number[]): Prng => {
   let i = 0;
   const next = () => vals[Math.min(i++, vals.length - 1)];
@@ -48,6 +48,28 @@ describe('PredictiveBrain', () => {
     for (let t = 0; t < 1000; t += 100) brain.step(100, free);
     expect(events.length).toBe(3);
     expect(s.calls).toEqual(['near|telegraph|ok', 'near|telegraph|ok', 'near|telegraph|ok']); // distance 50 -> near
+  });
+
+  it('queries with the stamina band: 10 -> empty, 100 -> ok', () => {
+    for (const [stamina, band] of [[10, 'empty'], [100, 'ok']] as const) {
+      const s = stub('dodge', 0.1);
+      const { brain } = make({ predictor: s.predictor, w: 0.5 });
+      brain.step(100, { ...free, stamina });
+      expect(s.calls).toEqual([`near|telegraph|${band}`]);
+    }
+  });
+
+  it('system: a predictor that expects a dodge only when stamina is empty yields the chain counter only then', () => {
+    const predictor = {
+      predict: (ctx: string) =>
+        ctx.endsWith('|empty') ? { top1: 'dodge' as const, p1: 0.99, entropy: 1 } : { top1: 'throw' as const, p1: 0.99, entropy: 1 },
+    } as unknown as LivePredictor;
+    const low = make({ predictor, w: 1 });
+    low.brain.step(100, { ...free, stamina: 10 });
+    const high = make({ predictor, w: 1 });
+    high.brain.step(100, { ...free, stamina: 100 });
+    expect(low.advice[0]?.counters).toContain('chain');
+    expect(high.advice[0]?.counters ?? []).not.toContain('chain');
   });
 
   it('never queries while the boss is not free', () => {

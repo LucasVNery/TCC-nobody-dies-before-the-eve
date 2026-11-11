@@ -2,7 +2,7 @@
 // boss controller and expires it. Pure of the engine: everything it touches comes through the options.
 import type { Prng } from '../../core/prng';
 import type { BossPredictionPayload } from '../../core/events';
-import { distBand, enemyPhase } from '../../predictor/symbols';
+import { contextString } from '../../predictor/response';
 import type { BossAdvice } from './advice';
 import { PREDICTIVE, holdMaxMs, lead, tau, weightMult } from './curves';
 import type { LivePredictor } from './livePredictor';
@@ -22,6 +22,8 @@ export interface PredictiveBrainView {
   bossFree: boolean;
   distance: number;
   playerBlocking: boolean;
+  /** The player's current stamina (same units as the stamina pool). */
+  stamina: number;
 }
 
 export class PredictiveBrain {
@@ -35,7 +37,7 @@ export class PredictiveBrain {
     this.expire(view.bossFree);
     if (view.bossFree && (this.lastQueryMs === null || this.nowMs - this.lastQueryMs >= PREDICTIVE.queryMinMs)) {
       this.lastQueryMs = this.nowMs;
-      this.query(view.distance);
+      this.query(view.distance, view.stamina);
     }
     this.nowMs += stepMs;
   }
@@ -51,12 +53,11 @@ export class PredictiveBrain {
     }
   }
 
-  private query(distance: number): void {
+  private query(distance: number, stamina: number): void {
     const { predictor, w, prng, setAdvice, emit } = this.opts;
     // "How will the player answer my next attack from this band": block/parry/retreat are logged in the telegraph
     // context (rule D1), which is also where the counters act.
-    // Stamina is not yet known to the brain (wired later): assume 'ok'.
-    const pred = predictor.predict(`${distBand(distance)}|${enemyPhase('attacking')}|ok`);
+    const pred = predictor.predict(contextString(distance, 'attacking', stamina));
     const d = decide({ top1: pred.top1, p1: pred.p1, w, prng });
     emit({
       top1: pred.top1,

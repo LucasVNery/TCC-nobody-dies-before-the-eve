@@ -360,7 +360,7 @@ export class Encounter<P extends ProfileSink = ProfileAccumulator> {
         !this.assaltante.isBarraging;
       this.boss.step(stepMs, { playerBlocking: this.player.isBlocking, playerSpeed, distance: distance - reachBonus, bossFree });
       // Raw position-to-position distance: the same value the telemetry context (ctx.dist) trains the model on.
-      this.predictiveBoss?.step(stepMs, { bossFree, distance, playerBlocking: this.player.isBlocking });
+      this.predictiveBoss?.step(stepMs, { bossFree, distance, playerBlocking: this.player.isBlocking, stamina: this.player.stamina.value });
     }
     if (this.enemyTuningEnabled && this.boss === null) {
       this.kiting.step(stepMs, distance);
