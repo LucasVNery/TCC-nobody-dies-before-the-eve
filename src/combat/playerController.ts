@@ -15,7 +15,6 @@ import { resolveAction, totalCommitmentMs, lockedMs, type ActionDef } from './ac
 import {
   PLAYER_WALK_SPEED,
   PLAYER_RUN_SPEED,
-  BLOCK_MOVE_SPEED_FACTOR,
   DASH_DISTANCE,
   ARENA_BOUNDS,
   ATTACK_HALF_ANGLE_RAD,
@@ -23,7 +22,7 @@ import {
 } from './movementDefs';
 import { normalizeVelocity, applyMovement, clampToArena } from './movement';
 import { directionalSector, type AttackSector } from './sector';
-import { Stamina, STAMINA_COST } from './stamina';
+import { Stamina, STAMINA_COST, blockHitCost } from './stamina';
 import { InputBuffer, type BufferedInput } from './inputBuffer';
 import type { ProjectileLaunch } from './projectile';
 
@@ -377,8 +376,9 @@ export class PlayerController {
   }
 
   absorbBlockHit(): void {
-    const canAbsorb = this.stamina.value >= STAMINA_COST.blockHit;
-    this.stamina.spend(STAMINA_COST.blockHit, 'block');
+    const cost = blockHitCost(this.equippedWeaponId);
+    const canAbsorb = this.stamina.value >= cost;
+    this.stamina.spend(cost, 'block');
     if (!canAbsorb) {
       // not enough stamina to absorb the hit: guard break
       this.bus.emit('player.guard_break', {});
@@ -446,16 +446,8 @@ export class PlayerController {
     }
 
     if (this.state === 'blocking') {
+      // The guard is held standing still (author decision 2026-11-11): no movement while blocking.
       this.blockHeldMs += stepMs;
-      const direction = normalizeVelocity(this.moveInput.x, this.moveInput.y);
-      if (direction.x !== 0 || direction.y !== 0) {
-        this._position = clampToArena(
-          applyMovement(this._position, direction, PLAYER_WALK_SPEED * BLOCK_MOVE_SPEED_FACTOR, stepMs),
-          this.width,
-          this.height,
-          ARENA_BOUNDS,
-        );
-      }
       return;
     }
 

@@ -6,10 +6,11 @@ const HOW_IT_WORKS_LINES: readonly string[] = [
   '  Cada sala tem alguns inimigos, um de cada vez (INIMIGO b/n no HUD);',
   '  ENCONTRO no HUD é o número da sala.',
   '  Depois do terceiro inimigo da run vem a BOSS ROOM, com o chefe.',
-  '  Parry: E bem no instante do golpe. Bloqueio: E segurado de longe.',
+  '  Parry: E bem no instante do golpe. Bloqueio: E segurado, parado e azul;',
+  '  cada golpe bloqueado custa 15 de estamina (espada e escudo) ou 35 (arco, martelo).',
   '  Esquiva: Espaço; no telegraph do chefe ela dá i-frames.',
-  '  O chefe só se adapta aos seus hábitos depois de ser enfrentado',
-  '  uma vez e de você repetir o mesmo hábito em cerca de 3 runs.',
+  '  O chefe aprende com o seu jeito de jogar desde a primeira luta,',
+  '  e se adapta mais a cada run em que você repete um hábito.',
 ];
 
 /** The menu's Como jogar text; the F2/F3/F8/F9 lines only when those keys are on (see toolKeysEnabled). */

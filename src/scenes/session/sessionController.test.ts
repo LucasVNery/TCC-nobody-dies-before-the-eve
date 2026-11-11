@@ -124,7 +124,7 @@ describe('SessionController', () => {
     const events = await store.readAll();
     expect(events[0].type).toBe('session.start');
     expect(events[0].persistent).toBe(false);
-    expect(events[0].config_version).toBe('0.0.10-c1'); // bumped for the predictive boss (PREDICTIVE curves)
+    expect(events[0].config_version).toBe('0.0.11-c1');
     expect(events[0].windows_ms).toEqual(windowsMs());
     expect(events.some((e) => e.type === 'run.start' && e.run_idx === 0)).toBe(true);
     expect(await store.getMeta('player_id')).toBe(c.status().playerId);

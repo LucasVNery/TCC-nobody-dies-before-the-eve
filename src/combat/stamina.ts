@@ -12,6 +12,14 @@ export const STAMINA_COST = {
   blockHit: 15,
   sprintPerSecond: 10,
 } as const;
+/** Stamina cost of each blocked hit by equipped weapon: the shield is cheap, the bow and the war hammer defend dearly. */
+export const BLOCK_HIT_COST: Readonly<Record<string, number>> = { sword_shield: 15, bow: 35, heavy_weapon: 35 };
+
+/** Cost of one blocked hit for `weaponId` (an unknown weapon pays the shield's price). */
+export function blockHitCost(weaponId: string): number {
+  return BLOCK_HIT_COST[weaponId] ?? STAMINA_COST.blockHit;
+}
+
 export const STAMINA_REGEN = { perSecond: 50, delayMs: 600, exhaustedDelayMs: 1200 } as const;
 
 function emptySpent(): Record<SpendKind, number> {

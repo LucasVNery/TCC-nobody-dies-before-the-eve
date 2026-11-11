@@ -16,7 +16,7 @@ import {
 } from './actionDefs';
 import { SWORD_SHIELD_ACTIONS, lockedMs, totalCommitmentMs } from './actionRegistry';
 import { STAMINA_MAX, STAMINA_COST, STAMINA_REGEN } from './stamina';
-import { PLAYER_WALK_SPEED, PLAYER_RUN_SPEED, ARENA_BOUNDS, PLAYER_MAX_HP, BLOCK_MOVE_SPEED_FACTOR } from './movementDefs';
+import { PLAYER_WALK_SPEED, PLAYER_RUN_SPEED, ARENA_BOUNDS, PLAYER_MAX_HP } from './movementDefs';
 import { sectorOverlapsBox } from './sector';
 
 const LIGHT = SWORD_SHIELD_ACTIONS.find((a) => a.actionType === 'light')!;
@@ -712,13 +712,6 @@ describe('PlayerController — sprint', () => {
     expect(player.position.x).toBeCloseTo(PLAYER_WALK_SPEED);
   });
 
-  it('blocking moves at half the walk speed (87.5 u/s)', () => {
-    const { player } = makePlayer();
-    player.startBlock();
-    player.setMoveInput(1, 0);
-    player.step(1000);
-    expect(player.position.x).toBeCloseTo(87.5);
-  });
 });
 
 describe('PlayerController — diagonal attacks', () => {
@@ -914,13 +907,33 @@ describe('combat B: responsive combat', () => {
     expect(b.state).toBe('dodging');
   });
 
-  it('moves at half speed while blocking', () => {
+  it('stands still while blocking', () => {
     const { player } = makePlayer();
+    const x0 = player.position.x;
     player.startBlock();
     player.setMoveInput(1, 0);
     player.step(1000);
     expect(player.state).toBe('blocking');
-    expect(player.position.x).toBeCloseTo(PLAYER_WALK_SPEED * BLOCK_MOVE_SPEED_FACTOR);
+    expect(player.position.x).toBe(x0);
+  });
+
+  it.each([['sword_shield', 15], ['bow', 35], ['heavy_weapon', 35]])('a blocked hit costs %s %i stamina', (weapon, cost) => {
+    const { player } = makePlayer();
+    player.switchWeapon(weapon);
+    player.startBlock();
+    const before = player.stamina.value;
+    player.absorbBlockHit();
+    expect(before - player.stamina.value).toBe(cost);
+    expect(player.state).toBe('blocking');
+  });
+
+  it('a blocked hit with less stamina than the weapon cost breaks the guard (bow: 30 < 35)', () => {
+    const { player } = makePlayer();
+    player.switchWeapon('bow');
+    player.startBlock();
+    player.stamina.spend(player.stamina.value - 30, 'attack');
+    player.absorbBlockHit();
+    expect(player.state).toBe('staggered');
   });
 
   it('reset() clears a pending buffered input', () => {

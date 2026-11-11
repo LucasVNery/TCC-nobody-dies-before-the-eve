@@ -168,13 +168,14 @@ describe('boss in run 1 with synthetic agents (seed 4242, one session of two run
     expect(adaptCount).toBeGreaterThan(0);
   });
 
-  it('(c) without minimum evidence nothing adapts and nothing is NaN', () => {
-    // Measured: the evasivo after one encounter is really short of evidence (13 s near, 1 label), so no boss.adapt is
-    // emitted. The layer still queries (it learns from the run), with finite values.
+  it('(c) the layer stays finite and, when it adapts in fight 1, only provisionally (and nothing is NaN)', () => {
+    // The "no minimum evidence, no adapt" rule is covered by the evaluateProvisional units (habits.test.ts). With the
+    // 0.0.11 guard (held standing still) the evasivo after one encounter now reaches the retreat_only evidence, so a
+    // real no-evidence run is no longer reproducible with this agent; here fight 1 may adapt, but never beyond provisional.
     for (const setup of ['evasivo-demo1'] as const) {
       const events = played(setup, true);
       expect(fights(events).length, setup).toBeGreaterThan(0);
-      expect(adapts(events), setup).toHaveLength(0);
+      for (const a of adapts(events).filter((x) => x.run_idx === 0)) expect(a.provisional, setup).toBe(true);
     }
     for (const { setup, events } of withLayer()) {
       for (const e of events.filter((x) => x.type.startsWith('boss.') || isEntry(x))) {

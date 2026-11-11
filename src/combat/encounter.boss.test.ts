@@ -28,13 +28,13 @@ describe('Encounter boss wiring', () => {
     expect(onBarrage.mock.calls[0][0]).toBe(4);
   });
 
-  it('a moving player never opens a window', () => {
+  it('move input while blocking does not move the player, so the window still opens (the guard is held standing still)', () => {
     const { e, onBarrage } = setup(40);
     e.player.startBlock();
     e.setPlayerMoveInput(0, 1);
     for (let t = 0; t < 1300; t += STEP_MS) e.step(STEP_MS);
-    expect(e.boss!.windowsSeen).toBe(0);
-    expect(onBarrage).not.toHaveBeenCalled();
+    expect(e.boss!.windowsSeen).toBe(1);
+    expect(onBarrage).toHaveBeenCalledTimes(1);
   });
 
   it('a player not blocking never opens a window', () => {

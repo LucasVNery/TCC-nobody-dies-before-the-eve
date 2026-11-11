@@ -16,6 +16,7 @@ import { PositionHistory } from '../../visual/stepInterpolation';
 import { FloorView } from './floorView';
 import { rangeEllipseSize } from './debugDraw';
 import { BOSS_BASE_TINT, enemyTint } from '../../visual/enemyTint';
+import { playerTint } from '../../visual/playerTint';
 import { ARCHER } from '../../combat/archerDefs';
 
 const WALK_FRAME_COUNT = 6;
@@ -129,7 +130,7 @@ export class WorldView {
     this.playerSprite.syncDirection(encounter.player.facing, playerMoving);
     const now = performance.now();
     if (now < this.playerFlashUntil) this.playerSprite.setTintFill(0xffffff);
-    else this.playerSprite.setTint(encounter.player.isInvulnerable ? 0x8bc34a : 0xffffff);
+    else this.playerSprite.setTint(playerTint({ blocking: encounter.player.isBlocking, invulnerable: encounter.player.isInvulnerable }));
 
     this.assaltanteSprite.syncPosition(this.assaltanteTrail.at(alpha));
     this.assaltanteSprite.syncDirection(

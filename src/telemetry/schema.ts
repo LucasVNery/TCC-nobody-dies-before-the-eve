@@ -14,7 +14,7 @@ export const SCHEMA_VERSION = 2 as const;
  * Bump whenever gameplay/balance changes make older logs non-comparable
  * (hp, damage, timings, hitbox geometry). Written into every session.start.
  */
-export const GAME_VERSION = '0.0.10';
+export const GAME_VERSION = '0.0.11';
 
 /**
  * Game versions whose logs feed the player's profile, habit evidence and predictor in the current version. The player
@@ -22,7 +22,7 @@ export const GAME_VERSION = '0.0.10';
  * enemy side (archer, wisdom tuning, predictive boss), which the profile reads as the player's own behaviour. Older
  * versions (0.0.1+5a, 0.0.5, 0.0.6) had other player mechanics and stay in the log without feeding anything.
  */
-export const ACCEPTED_GAME_VERSIONS: readonly string[] = ['0.0.7', '0.0.8', '0.0.9', '0.0.10'];
+export const ACCEPTED_GAME_VERSIONS: readonly string[] = ['0.0.7', '0.0.8', '0.0.9', '0.0.10', '0.0.11'];
 
 /** True when `actual` (a session's game_version, possibly missing) is `accepted` (one version or a set). */
 export function versionAccepted(actual: unknown, accepted: string | readonly string[]): boolean {
@@ -32,9 +32,10 @@ export function versionAccepted(actual: unknown, accepted: string | readonly str
 /**
  * Configuration revision, written into every session.start next to windows_ms and enemy_config
  * (0.0.8-c1: enemy wisdom — WISDOM_TIERS and PRESSURE_CONFIG; 0.0.9-c1: predictive boss — PREDICTIVE curves;
- * 0.0.10-c1: boss in run 1 — 27-context predictor, provisional habits, W floor, faster barrage).
+ * 0.0.10-c1: boss in run 1 — 27-context predictor, provisional habits, W floor, faster barrage;
+ * 0.0.11-c1: defense per weapon — blocked hit costs 15 stamina (sword+shield) or 35 (bow, war hammer), guard held standing still).
  */
-export const CONFIG_VERSION = '0.0.10-c1';
+export const CONFIG_VERSION = '0.0.11-c1';
 
 /** Enemy wisdom configuration in force (tier thresholds and the pressure curve), logged in session.start. */
 export interface EnemyConfig {
