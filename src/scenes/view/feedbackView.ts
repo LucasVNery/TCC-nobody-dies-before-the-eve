@@ -5,7 +5,7 @@ import type { LoggedEvent } from '../../telemetry/schema';
 import type { Vec2 } from '../../combat/types';
 import type { AttackSector } from '../../combat/sector';
 import type { TelegraphView } from '../../combat/assaltanteController';
-import { ACTION_REGISTRY } from '../../combat/actionRegistry';
+import { hitKind } from '../../visual/fx/fxTable';
 import { ENTITY_SIZE, ENTITY_VISUAL_HEIGHT } from '../../visual/placeholderTextures';
 import { GROUND_PROJECTION, toScreen } from '../../visual/groundProjection';
 import { DAMAGE_NUMBER_MS, shakeFor, telegraphFill } from '../../visual/feedbackDefs';
@@ -54,12 +54,6 @@ const PLAYER_BODY = { width: ENTITY_SIZE, height: ENTITY_SIZE } as const;
 function centre(pos: Vec2, body: { width: number; height: number } = PLAYER_BODY): Vec2 {
   // The centre is a half-size offset from the logic position (top-left); the boss body is bigger than ENTITY_SIZE.
   return { x: pos.x + body.width / 2, y: pos.y + body.height / 2 };
-}
-
-function hitKind(actionId: string): 'light' | 'heavy' {
-  // Everything that is not heavy/charged (bow.shot is a 'throw'; item.bomb is not in the registry) shakes as light.
-  const type = ACTION_REGISTRY.get(actionId)?.actionType;
-  return type === 'heavy' || type === 'charged' ? 'heavy' : 'light';
 }
 
 /**
