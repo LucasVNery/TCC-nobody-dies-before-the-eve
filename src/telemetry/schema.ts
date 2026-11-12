@@ -88,13 +88,32 @@ export function windowsMs(): WindowsMs {
   };
 }
 
-/** The session.start payload; shared by the live session controller and the V0 agent runner. */
+/**
+ * Presentation revision (rework visual épico, spec 2026-11-11 §9). Not a game rule: GAME_VERSION and CONFIG_VERSION do
+ * not move with it. Feedback changes how people play, so the analysis can tell sessions before and after apart.
+ * The suffix follows the delivered stage (e1: combat effects, sound and comfort options). Sessions without the field
+ * were played on the first presentation ("v1").
+ */
+export const VISUAL_VERSION = 'v2-epico-e1';
+
+/** What the player actually saw and heard: the presentation revision and the comfort options in force. */
+export interface VisualInfo {
+  version: string;
+  options: { shake: string; flashes: boolean; sound: boolean };
+}
+
+/**
+ * The session.start payload; shared by the live session controller and the V0 agent runner. `visual` is given only
+ * by the game (agents have no presentation), and adds `visual_version` and `visual_options`.
+ */
 export function sessionStartPayload(
   wallClockIso: string,
   persistent: boolean,
   archerChance?: number,
+  visual?: VisualInfo,
 ): Record<string, unknown> {
   return {
+    ...(visual ? { visual_version: visual.version, visual_options: { ...visual.options } } : {}),
     wall_clock_iso: wallClockIso,
     game_version: GAME_VERSION,
     config_version: CONFIG_VERSION,

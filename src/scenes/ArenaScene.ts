@@ -20,6 +20,9 @@ import { WorldView } from './view/worldView';
 import { FeedbackView } from './view/feedbackView';
 import { DebugDraw } from './view/debugDraw';
 import { GameplayHud, WEAPON_LABELS } from './hud/gameplayHud';
+import { VISUAL_VERSION } from '../telemetry/schema';
+import { optionsLog } from '../visual/fx/options';
+import { optionsFromRegistry } from './options/optionsStore';
 import { MetricsAggregator } from '../debug/analysis/metricsAggregator';
 import { EventTape } from '../debug/analysis/eventTape';
 import { buildAnalysisView } from '../debug/analysis/analysisViewModel';
@@ -86,12 +89,15 @@ export class ArenaScene extends Phaser.Scene {
     const account = accountFromRegistry(this.registry);
     const access = (): DevToolsAccess => account?.state ?? LOCAL_ACCESS;
     const gates = (): HotkeyGates => hotkeyGates(access(), window.location.search, import.meta.env.DEV);
+    const options = optionsFromRegistry(this.registry);
     const session = new SessionController({
       platform: createBrowserPlatform(account),
       entitySize: ENTITY_SIZE,
       nextSeed: () => Math.floor(Math.random() * 0x100000000),
       // playtest: open the game with ?boss=demo for the short-run thresholds (development tools only)
       bossConfig: demoBossEnabled(access(), window.location.search, import.meta.env.DEV) ? BOSS_CONFIG_DEMO : undefined,
+      // What the player sees and hears goes into session.start (presentation only, never a game rule).
+      visual: () => ({ version: VISUAL_VERSION, options: optionsLog(options.get()) }),
     });
     this.session = session;
     this.aggregator = new MetricsAggregator();

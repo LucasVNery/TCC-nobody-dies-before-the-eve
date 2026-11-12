@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { ProfileAccumulator } from '../profile/profileAccumulator';
 import { createTelemetryStack } from './stack';
-import { GAME_VERSION, CONFIG_VERSION, windowsMs, sessionStartPayload, type LoggedEvent } from './schema';
+import { GAME_VERSION, CONFIG_VERSION, VISUAL_VERSION, windowsMs, sessionStartPayload, type LoggedEvent } from './schema';
 import { PLAYER_START } from '../game/runDirector';
 import { primeElite } from '../combat/testing/eliteTestKit';
 import { TelemetryRecorder } from './telemetryRecorder';
@@ -361,5 +361,26 @@ describe('game version', () => {
     expect(rec.nextSeq).toBe(2);
     rec.requeue(batch);
     expect(rec.bufferedCount).toBe(2);
+  });
+});
+
+describe('session.start visual fields (rework visual, spec §9)', () => {
+  const ISO = '2026-11-11T00:00:00.000Z';
+  const VISUAL = { version: VISUAL_VERSION, options: { shake: 'full', flashes: true, sound: true } };
+
+  it('are absent without a visual info, so agent logs stay as they were', () => {
+    const p = sessionStartPayload(ISO, true, 0.35);
+    expect('visual_version' in p).toBe(false);
+    expect('visual_options' in p).toBe(false);
+  });
+
+  it('are the only difference a visual info makes; the game version is untouched', () => {
+    const plain = sessionStartPayload(ISO, true, 0.35);
+    const { visual_version, visual_options, ...rest } = sessionStartPayload(ISO, true, 0.35, VISUAL);
+    expect(visual_version).toBe('v2-epico-e1');
+    expect(visual_options).toEqual(VISUAL.options);
+    expect(rest).toEqual(plain);
+    expect(rest.game_version).toBe('0.0.11');
+    expect(GAME_VERSION).toBe('0.0.11');
   });
 });

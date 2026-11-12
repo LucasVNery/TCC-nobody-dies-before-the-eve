@@ -4,7 +4,7 @@ import { MemoryEventStore, type EventStore } from '../../telemetry/eventStore';
 import { loadProfileState, type BootState } from '../../telemetry/bootstrap';
 import { ProfileAccumulator } from '../../profile/profileAccumulator';
 import { toNdjson, importInto } from '../../telemetry/ndjson';
-import { SCHEMA_VERSION, GAME_VERSION, sessionStartPayload, type LoggedEvent } from '../../telemetry/schema';
+import { SCHEMA_VERSION, GAME_VERSION, sessionStartPayload, type LoggedEvent, type VisualInfo } from '../../telemetry/schema';
 import type { BossConfig } from '../../boss/bossConfig';
 import type { Platform } from './platform';
 
@@ -33,6 +33,8 @@ export interface SessionControllerOptions {
   nextSeed: () => number;
   /** Boss thresholds; omitted means BOSS_CONFIG. */
   bossConfig?: BossConfig;
+  /** Presentation revision and comfort options in force, read when the session starts; omitted leaves the fields out. */
+  visual?: () => VisualInfo;
 }
 
 export interface StartOptions {
@@ -157,7 +159,7 @@ export class SessionController {
     // session.start, then the run the previous session left open (tab closed)
     // is closed under its own indices, then the first run of this session.
     this._stack.startSession(
-      sessionStartPayload(platform.nowIso(), this.persistent, ARCHER_SPAWN_CHANCE),
+      sessionStartPayload(platform.nowIso(), this.persistent, ARCHER_SPAWN_CHANCE, this.opts.visual?.()),
       boot.abandonedRun,
     );
 

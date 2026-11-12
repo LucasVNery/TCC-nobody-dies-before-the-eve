@@ -468,3 +468,30 @@ describe('SessionController', () => {
     expect(c3.ready).toBe(false);
   });
 });
+
+describe('SessionController visual info', () => {
+  const firstEvent = async (visual?: () => { version: string; options: { shake: string; flashes: boolean; sound: boolean } }) => {
+    const store = new MemoryEventStore();
+    const { platform } = fakePlatform({ store });
+    const c = new SessionController({ platform, entitySize: 20, nextSeed: () => 7, visual });
+    await c.start({});
+    await c.persist();
+    const events = await store.readAll();
+    await c.shutdown();
+    return events[0];
+  };
+
+  it('writes visual_version and visual_options into session.start when given', async () => {
+    const options = { shake: 'reduced', flashes: false, sound: true };
+    const e = await firstEvent(() => ({ version: 'v2-epico-e1', options }));
+    expect(e.type).toBe('session.start');
+    expect(e.visual_version).toBe('v2-epico-e1');
+    expect(e.visual_options).toEqual(options);
+  });
+
+  it('leaves both fields out without it', async () => {
+    const e = await firstEvent();
+    expect('visual_version' in e).toBe(false);
+    expect('visual_options' in e).toBe(false);
+  });
+});
