@@ -64,6 +64,20 @@ function spriteRowForDirection(bucket: number): number {
   return (bucket + ROW_ROTATION_OFFSET) % DIRECTION_COUNT;
 }
 
+/** Phaser.WEBGL, spelled out because this module only imports Phaser's types. */
+const WEBGL_RENDERER = 2;
+/** Room around the frame for the glow to spread into, px. */
+const GLOW_PADDING = 12;
+
+export interface SpriteSnapshot {
+  textureKey: string;
+  frame: string | number;
+  scale: number;
+  /** Offset of the sprite inside its container (the container sits on the logic position). */
+  offsetX: number;
+  offsetY: number;
+}
+
 export class DirectionalSprite {
   private readonly container: Phaser.GameObjects.Container;
   private readonly sprite: Phaser.GameObjects.Sprite;
@@ -74,6 +88,8 @@ export class DirectionalSprite {
   private readonly baseScale: number;
   private readonly baseOffset: Vec2;
   private bodyScale = 1;
+  private glow: Phaser.FX.Glow | null = null;
+  private glowColor: number | null = null;
 
   constructor(
     scene: Phaser.Scene,
@@ -141,6 +157,35 @@ export class DirectionalSprite {
   /** Solid single-colour fill (hit flash); the next setTint call restores the additive tint. */
   setTintFill(color: number): void {
     this.sprite.setTintFill(color);
+  }
+
+  /** What is on screen right now, enough to redraw it elsewhere (dash afterimages). */
+  snapshotFrame(): SpriteSnapshot {
+    return {
+      textureKey: this.sprite.texture.key,
+      frame: this.sprite.frame.name,
+      scale: this.sprite.scaleX,
+      offsetX: this.sprite.x,
+      offsetY: this.sprite.y,
+    };
+  }
+
+  /**
+   * Outline glow around the sprite (a telegraph "lighting up" the enemy); null removes it. WebGL only: on the
+   * Canvas renderer there is no postFX and this does nothing.
+   */
+  setGlow(color: number | null, strength = 4): void {
+    if (color === this.glowColor) return;
+    this.glowColor = color;
+    const fx = this.sprite.postFX;
+    if (!fx || this.scene.game.renderer.type !== WEBGL_RENDERER) return;
+    if (this.glow) {
+      fx.remove(this.glow);
+      this.glow = null;
+    }
+    if (color === null) return;
+    fx.setPadding(GLOW_PADDING);
+    this.glow = fx.addGlow(color, strength, 0, false, 0.1, 10);
   }
 
   private registerAnimations(): void {

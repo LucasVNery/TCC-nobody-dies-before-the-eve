@@ -28,8 +28,12 @@ export const AURA_DEPTH = -50000;
 
 /** Placeholder item colors by kind. */
 const ITEM_COLORS: Record<ItemKind, number> = { heal: 0x4caf50, power: 0x9c27b0, bomb: 0xf44336 };
-/** Archer shots (placeholder): red-orange, apart from the player's yellow arrows. */
-const ENEMY_SHOT_COLOR = 0xff5722;
+/** Height of the beam of light over an item on the ground, screen px. */
+const ITEM_BEAM_PX = 46;
+/** The player flashes red when hurt (the enemy flashes white). */
+const PLAYER_HURT_FLASH = 0xff5252;
+/** Glow around the enemy during a melee telegraph: the telegraph's own colour (see feedbackView). */
+const TELEGRAPH_GLOW = { swing: 0xff9800, combo: 0xff9800, slam: 0xf44336, lunge: 0x00bcd4 } as const;
 /** Archer aim line during the telegraph: as long as the shot's range, more opaque as the shot nears. */
 const AIM_LINE_COLOR = 0xff1744;
 
@@ -129,7 +133,7 @@ export class WorldView {
     this.playerSprite.syncPosition(this.playerTrail.at(alpha));
     this.playerSprite.syncDirection(encounter.player.facing, playerMoving);
     const now = performance.now();
-    if (now < this.playerFlashUntil) this.playerSprite.setTintFill(0xffffff);
+    if (now < this.playerFlashUntil) this.playerSprite.setTintFill(PLAYER_HURT_FLASH);
     else this.playerSprite.setTint(playerTint({ blocking: encounter.player.isBlocking, invulnerable: encounter.player.isInvulnerable }));
 
     this.assaltanteSprite.syncPosition(this.assaltanteTrail.at(alpha));
@@ -150,19 +154,12 @@ export class WorldView {
     else this.assaltanteSprite.setTint(tint);
     this.drawAura(encounter, alpha, isBoss, now);
 
-    // Placeholder arrows: one small circle per active projectile (logic positions).
+    // A melee telegraph lights the enemy up in the telegraph's own colour (the arrows themselves are FxView's).
+    const telegraph = encounter.assaltante.telegraph;
+    this.assaltanteSprite.setGlow(telegraph ? TELEGRAPH_GLOW[telegraph.kind] : null);
+
     const g = this.projectileGraphics;
     g.clear();
-    g.fillStyle(0xffeb3b, 1);
-    for (const p of encounter.projectiles.active) {
-      const at = toScreen(p.pos, GROUND_PROJECTION);
-      g.fillCircle(at.x, at.y, 4);
-    }
-    g.fillStyle(ENEMY_SHOT_COLOR, 1);
-    for (const p of encounter.enemyProjectiles.active) {
-      const at = toScreen(p.pos, GROUND_PROJECTION);
-      g.fillCircle(at.x, at.y, 5);
-    }
     const aim = encounter.assaltante.shotTelegraph;
     if (aim) {
       const from = toScreen(aim.origin, GROUND_PROJECTION);
@@ -174,13 +171,23 @@ export class WorldView {
       g.lineBetween(from.x, from.y, to.x, to.y);
     }
 
-    // Placeholder items: one colored circle per item on the ground (logic positions, box center).
+    // Items on the ground (logic positions, box centre): a pulsing halo, a thin beam of light and the item itself.
     const ig = this.itemGraphics;
     ig.clear();
+    const pulse = 0.5 + 0.5 * Math.sin(now / 320);
     for (const item of encounter.items.onMap) {
       const at = toScreen({ x: item.pos.x + ITEM.size / 2, y: item.pos.y + ITEM.size / 2 }, GROUND_PROJECTION);
-      ig.fillStyle(ITEM_COLORS[item.kind], 1);
-      ig.fillCircle(at.x, at.y, 9);
+      const color = ITEM_COLORS[item.kind];
+      ig.fillStyle(color, 0.1 + 0.08 * pulse);
+      ig.fillEllipse(at.x, at.y, 52 + 8 * pulse, 26 + 4 * pulse);
+      ig.fillStyle(color, 0.2 + 0.1 * pulse);
+      ig.fillEllipse(at.x, at.y, 30, 15);
+      ig.fillStyle(color, 0.16 + 0.1 * pulse);
+      ig.fillTriangle(at.x - 3, at.y, at.x + 3, at.y, at.x, at.y - ITEM_BEAM_PX);
+      ig.fillStyle(color, 1);
+      ig.fillCircle(at.x, at.y - 4 - 2 * pulse, 8);
+      ig.lineStyle(1.5, 0xffffff, 0.8);
+      ig.strokeCircle(at.x, at.y - 4 - 2 * pulse, 8);
     }
   }
 }

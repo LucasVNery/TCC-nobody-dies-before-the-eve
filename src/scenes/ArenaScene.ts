@@ -18,6 +18,8 @@ import { claimStore } from './session/storeHandoff';
 import { CameraRig } from './view/cameraRig';
 import { WorldView } from './view/worldView';
 import { FeedbackView } from './view/feedbackView';
+import { FxView } from './view/fxView';
+import { cuesFor } from '../visual/fx/fxTable';
 import { DebugDraw } from './view/debugDraw';
 import { GameplayHud, WEAPON_LABELS } from './hud/gameplayHud';
 import { VISUAL_VERSION } from '../telemetry/schema';
@@ -58,6 +60,7 @@ export class ArenaScene extends Phaser.Scene {
   private cameraRig!: CameraRig;
   private debugDraw!: DebugDraw;
   private feedback!: FeedbackView;
+  private fx!: FxView;
   private hud!: GameplayHud;
   private panel!: AnalysisPanel;
   private gate!: RefreshGate;
@@ -113,6 +116,7 @@ export class ArenaScene extends Phaser.Scene {
       flash: (target) => this.world.flash(target),
       staminaDenied: () => this.hud.flashStamina(),
     });
+    this.fx = new FxView(this);
     this.hud = new GameplayHud(this, gates());
     this.cameraRig = new CameraRig(this);
     this.cameraRig.attach(this.world.playerSprite.gameObject, this.hud.objects);
@@ -188,6 +192,13 @@ export class ArenaScene extends Phaser.Scene {
           } catch (err) {
             console.warn('[feedback] failed to apply an event', err);
           }
+          // Cue-driven presentation (particles, afterimages): its own guard, for the same reason.
+          try {
+            const now = performance.now();
+            for (const cue of cuesFor(e)) this.fx.handleCue(cue, stack.encounter, e, now);
+          } catch (err) {
+            console.warn('[fx] failed to apply a cue', err);
+          }
         });
         this.loop = createFixedTimestepLoop(STEP_MS, (ms) => { stack.step(ms); world.recordStep(stack.encounter); });
       },
@@ -251,6 +262,7 @@ export class ArenaScene extends Phaser.Scene {
       enemyWisdom: director.enemyWisdom,
     });
     this.feedback.update(encounter);
+    this.fx.update(encounter, this.world.playerSprite, performance.now());
     this.debugDraw.draw(encounter);
 
     if (!this.gate.due(performance.now(), this.panel.visible)) return;
