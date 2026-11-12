@@ -1,5 +1,8 @@
 // src/scenes/MenuScene.ts
 import Phaser from 'phaser';
+import type { AudioEngine } from '../audio/audioEngine';
+import { audioFromRegistry } from '../audio/audioRegistry';
+import { optionsFromRegistry } from './options/optionsStore';
 import { MENU_ITEMS, firstEnabled, moveSelection, type MenuId, type MenuItem } from './menu/menuModel';
 import { accountStatusLine, buildMenuItems, cloudErrorMessage, keepSelection, playAction, type CloudStatus } from './menu/menuState';
 import { howToPlayLines } from './menu/howToPlay';
@@ -65,6 +68,7 @@ const COLOR = {
 export class MenuScene extends Phaser.Scene {
   private screen: Screen = 'main';
   private selected = 0;
+  private audio!: AudioEngine;
   private account: Account | undefined;
   private items: MenuItem[] = [];
   private buttons: { rect: Phaser.GameObjects.Rectangle; label: Phaser.GameObjects.Text }[] = [];
@@ -104,6 +108,8 @@ export class MenuScene extends Phaser.Scene {
   create(): void {
     this.screen = 'main';
     this.account = accountFromRegistry(this.registry);
+    this.audio = audioFromRegistry(this.registry, optionsFromRegistry(this.registry));
+    this.audio.setMusic('arena');
     this.items = this.currentItems();
     this.selected = firstEnabled(this.items);
     this.buttons = [];
@@ -134,6 +140,9 @@ export class MenuScene extends Phaser.Scene {
     if (!keyboard) throw new Error('Keyboard input plugin not available');
     keyboard.addCapture(MENU_KEYS);
     // Belt and braces: Phaser's keyboard is off while Clerk's window is open, so these do not fire then.
+    // Browsers only start audio after a gesture: any key or click unlocks it (a no-op once it is running).
+    keyboard.on('keydown', () => this.audio.unlock());
+    this.input.on('pointerdown', () => this.audio.unlock());
     keyboard.on('keydown-UP', () => this.move(-1));
     keyboard.on('keydown-DOWN', () => this.move(1));
     keyboard.on('keydown-ENTER', () => {
@@ -242,6 +251,7 @@ export class MenuScene extends Phaser.Scene {
 
   private select(i: number): void {
     if (!this.items[i]?.enabled) return;
+    if (i !== this.selected) this.audio.play('ui_move');
     this.selected = i;
     this.buttons.forEach(({ rect }, j) => {
       if (!this.items[j]?.enabled) return;
@@ -254,6 +264,8 @@ export class MenuScene extends Phaser.Scene {
     if (this.screen !== 'main' || this.starting || this.accountBusy || this.clerkHolding) return;
     const item = this.items.find((i) => i.id === id);
     if (!item?.enabled) return;
+    this.audio.unlock();
+    this.audio.play('ui_select');
     this.setNotice('');
     const account = this.account;
     switch (id) {

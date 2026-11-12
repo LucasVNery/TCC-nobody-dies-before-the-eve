@@ -19,6 +19,8 @@ import { CameraRig } from './view/cameraRig';
 import { WorldView } from './view/worldView';
 import { FeedbackView } from './view/feedbackView';
 import { FxView } from './view/fxView';
+import { AudioDirector } from '../audio/audioDirector';
+import { audioFromRegistry } from '../audio/audioRegistry';
 import { ScreenFxView } from './view/screenFxView';
 import { ScreenFxModel } from '../visual/fx/screenFxModel';
 import { cuesFor } from '../visual/fx/fxTable';
@@ -63,6 +65,7 @@ export class ArenaScene extends Phaser.Scene {
   private debugDraw!: DebugDraw;
   private feedback!: FeedbackView;
   private fx!: FxView;
+  private audio!: AudioDirector;
   private screenFx!: ScreenFxView;
   private screenFxModel!: ScreenFxModel;
   /** Comfort option read every frame; kept in sync by the options store. */
@@ -134,6 +137,13 @@ export class ArenaScene extends Phaser.Scene {
     };
     applyOptions(options.get());
     const offOptions = options.onChange(applyOptions);
+    // Sound: one engine per game (shared with the menu). Browsers only start audio after a gesture, so every
+    // first key or click of this scene unlocks it again (a no-op once it is running).
+    const engine = audioFromRegistry(this.registry, options);
+    this.audio = new AudioDirector(engine);
+    engine.unlock();
+    this.input.keyboard?.once('keydown', () => engine.unlock());
+    this.input.once('pointerdown', () => engine.unlock());
 
     const keyboard = this.input.keyboard;
     if (!keyboard) throw new Error('Keyboard input plugin not available');
@@ -178,6 +188,7 @@ export class ArenaScene extends Phaser.Scene {
       alive = false;
       offAccount?.();
       offOptions();
+      this.audio.stop();
       hotkeys.unbind();
       this.playerInput.destroy();
       // PlayerInput's keys were added with capture on; captures are global, so drop them before the next scene.
@@ -206,6 +217,11 @@ export class ArenaScene extends Phaser.Scene {
             feedback.handleEvent(e);
           } catch (err) {
             console.warn('[feedback] failed to apply an event', err);
+          }
+          try {
+            this.audio.handleEvent(e);
+          } catch (err) {
+            console.warn('[audio] failed to play an event', err);
           }
           // Cue-driven presentation (particles, afterimages): its own guard, for the same reason.
           try {
@@ -288,6 +304,7 @@ export class ArenaScene extends Phaser.Scene {
     const now = performance.now();
     this.fx.update(encounter, this.world.playerSprite, now);
     this.screenFx.apply(this.screenFxModel.state(now, player.hp / PLAYER_MAX_HP, this.flashes));
+    this.audio.update(player.hp / PLAYER_MAX_HP, director.inBossRoom);
     this.debugDraw.draw(encounter);
 
     if (!this.gate.due(performance.now(), this.panel.visible)) return;
