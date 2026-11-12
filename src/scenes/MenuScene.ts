@@ -2,7 +2,8 @@
 import Phaser from 'phaser';
 import type { AudioEngine } from '../audio/audioEngine';
 import { audioFromRegistry } from '../audio/audioRegistry';
-import { optionsFromRegistry } from './options/optionsStore';
+import { optionsFromRegistry, type OptionsStore } from './options/optionsStore';
+import { OPTION_ROWS, adjust, rowLabel } from './menu/optionsScreen';
 import { MENU_ITEMS, firstEnabled, moveSelection, type MenuId, type MenuItem } from './menu/menuModel';
 import { accountStatusLine, buildMenuItems, cloudErrorMessage, keepSelection, playAction, type CloudStatus } from './menu/menuState';
 import { howToPlayLines } from './menu/howToPlay';
@@ -28,7 +29,7 @@ import { GAME_VERSION, type LoggedEvent } from '../telemetry/schema';
 import { buildAnalysisView } from '../debug/analysis/analysisViewModel';
 import { AnalysisPanel } from '../debug/analysis/analysisPanel';
 
-type Screen = 'main' | 'howto' | 'analysis' | 'panel';
+type Screen = 'main' | 'howto' | 'options' | 'analysis' | 'panel';
 type PanelKind = 'consent' | 'deleteData' | 'import';
 
 const FONT = 'monospace';
@@ -69,6 +70,9 @@ export class MenuScene extends Phaser.Scene {
   private screen: Screen = 'main';
   private selected = 0;
   private audio!: AudioEngine;
+  private options!: OptionsStore;
+  private optionsText!: Phaser.GameObjects.Text;
+  private optionRow = 0;
   private account: Account | undefined;
   private items: MenuItem[] = [];
   private buttons: { rect: Phaser.GameObjects.Rectangle; label: Phaser.GameObjects.Text }[] = [];
@@ -108,7 +112,8 @@ export class MenuScene extends Phaser.Scene {
   create(): void {
     this.screen = 'main';
     this.account = accountFromRegistry(this.registry);
-    this.audio = audioFromRegistry(this.registry, optionsFromRegistry(this.registry));
+    this.options = optionsFromRegistry(this.registry);
+    this.audio = audioFromRegistry(this.registry, this.options);
     this.audio.setMusic('arena');
     this.items = this.currentItems();
     this.selected = firstEnabled(this.items);
@@ -135,6 +140,10 @@ export class MenuScene extends Phaser.Scene {
     this.howToText = this.add.text(60, 40, '', { fontFamily: FONT, fontSize: '16px', color: '#ffffff', lineSpacing: 4 });
     this.analysisText = this.add.text(640, 360, '', { fontFamily: FONT, fontSize: '20px', color: '#ffffff', align: 'center' }).setOrigin(0.5);
     this.backHint = this.add.text(640, 690, 'Esc: voltar', { fontFamily: FONT, fontSize: '16px', color: '#ffeb3b' }).setOrigin(0.5);
+    this.optionsText = this.add
+      .text(640, 300, '', { fontFamily: FONT, fontSize: '22px', color: '#ffffff', lineSpacing: 14, align: 'left' })
+      .setOrigin(0.5)
+      .setVisible(false);
 
     const keyboard = this.input.keyboard;
     if (!keyboard) throw new Error('Keyboard input plugin not available');
@@ -143,15 +152,17 @@ export class MenuScene extends Phaser.Scene {
     // Browsers only start audio after a gesture: any key or click unlocks it (a no-op once it is running).
     keyboard.on('keydown', () => this.audio.unlock());
     this.input.on('pointerdown', () => this.audio.unlock());
-    keyboard.on('keydown-UP', () => this.move(-1));
-    keyboard.on('keydown-DOWN', () => this.move(1));
+    keyboard.on('keydown-UP', () => (this.screen === 'options' ? this.moveOption(-1) : this.move(-1)));
+    keyboard.on('keydown-DOWN', () => (this.screen === 'options' ? this.moveOption(1) : this.move(1)));
+    keyboard.on('keydown-LEFT', () => this.adjustOption(-1));
+    keyboard.on('keydown-RIGHT', () => this.adjustOption(1));
     keyboard.on('keydown-ENTER', () => {
       if (this.screen === 'main' && !this.clerkHolding) this.activate(this.items[this.selected].id);
     });
     keyboard.on('keydown-ESC', () => {
       // Account panels handle their own Esc (their key events never reach Phaser).
       if (this.clerkHolding) return;
-      if (this.screen === 'howto' || this.screen === 'analysis') this.showMain();
+      if (this.screen === 'howto' || this.screen === 'analysis' || this.screen === 'options') this.showMain();
     });
 
     const offAccount = this.account?.onChange(() => this.onAccountChange());
@@ -277,6 +288,10 @@ export class MenuScene extends Phaser.Scene {
       }
       case 'howto':
         this.showScreen('howto');
+        return;
+      case 'options':
+        this.optionRow = 0;
+        this.showScreen('options');
         return;
       case 'analysis':
         this.showScreen('analysis');
@@ -547,6 +562,28 @@ export class MenuScene extends Phaser.Scene {
     this.select(this.selected);
   }
 
+  /** The Options screen: one line per row, the selected one marked. */
+  private renderOptions(): void {
+    const o = this.options.get();
+    const lines = OPTION_ROWS.map((row, i) => `${i === this.optionRow ? '▶ ' : '   '}${rowLabel(o, row)}`);
+    this.optionsText.setText(['OPÇÕES', '', ...lines]);
+  }
+
+  private moveOption(delta: 1 | -1): void {
+    const n = OPTION_ROWS.length;
+    this.optionRow = (this.optionRow + delta + n) % n;
+    this.audio.play('ui_move');
+    this.renderOptions();
+  }
+
+  /** Left/right on the Options screen: changes the row, saves it and applies it at once (the volume is heard). */
+  private adjustOption(delta: 1 | -1): void {
+    if (this.screen !== 'options') return;
+    this.options.set(adjust(this.options.get(), OPTION_ROWS[this.optionRow], delta));
+    this.audio.play('ui_move');
+    this.renderOptions();
+  }
+
   private showScreen(screen: Screen): void {
     this.screen = screen;
     for (const o of this.mainObjects) o.setVisible(screen === 'main');
@@ -558,7 +595,11 @@ export class MenuScene extends Phaser.Scene {
     if (screen === 'howto') this.howToText.setText([...howToPlayLines(toolKeysEnabled(this.account?.state ?? LOCAL_ACCESS))]);
     this.howToText.setVisible(screen === 'howto');
     this.analysisText.setVisible(screen === 'analysis').setText(screen === 'analysis' ? 'Carregando histórico...' : '');
-    this.backHint.setVisible(screen === 'howto' || screen === 'analysis');
+    this.optionsText.setVisible(screen === 'options');
+    if (screen === 'options') this.renderOptions();
+    this.backHint
+      .setText(screen === 'options' ? '← → ajusta   ↑ ↓ escolhe   Esc volta' : 'Esc: voltar')
+      .setVisible(screen === 'howto' || screen === 'analysis' || screen === 'options');
   }
 
   /** Reads the stored history once and shows it; the store is closed as soon as it was read. */

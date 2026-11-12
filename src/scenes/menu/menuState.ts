@@ -42,12 +42,14 @@ export function buildMenuItems(state: AccountState, status: CloudStatus = {}): M
       first,
       { id: 'play', label: 'Jogar (entre primeiro)', enabled: false },
       { id: 'howto', label: 'Como jogar', enabled: true },
+      { id: 'options', label: 'Opções', enabled: true },
       { id: 'analysis', label: 'Análise (entre primeiro)', enabled: false },
     ];
   }
   return [
     { id: 'play', label: 'Jogar', enabled: true },
     { id: 'howto', label: 'Como jogar', enabled: true },
+    { id: 'options', label: 'Opções', enabled: true },
     { id: 'analysis', label: 'Análise', enabled: true },
     // A Clerk account may have no e-mail (it is '' then).
     { id: 'logout', label: state.user.email ? `Sair (${shortEmail(state.user.email)})` : 'Sair', enabled: true },

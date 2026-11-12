@@ -1,4 +1,4 @@
-export type MenuId = 'login' | 'retry' | 'play' | 'howto' | 'analysis' | 'logout' | 'deleteData';
+export type MenuId = 'login' | 'retry' | 'play' | 'howto' | 'options' | 'analysis' | 'logout' | 'deleteData';
 
 export interface MenuItem {
   id: MenuId;
@@ -11,6 +11,7 @@ export const MENU_ITEMS: readonly MenuItem[] = [
   { id: 'login', label: 'Login (em breve)', enabled: false },
   { id: 'play', label: 'Jogar', enabled: true },
   { id: 'howto', label: 'Como jogar', enabled: true },
+  { id: 'options', label: 'Opções', enabled: true },
   { id: 'analysis', label: 'Análise', enabled: true },
 ];
 

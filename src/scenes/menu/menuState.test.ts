@@ -42,20 +42,20 @@ describe('buildMenuItems', () => {
 
   it('cloud mode without a session: only Entrar/Criar conta and Como jogar; Jogar and Análise disabled', () => {
     const items = buildMenuItems(SIGNED_OUT);
-    expect(ids(items)).toEqual(['login', 'play', 'howto', 'analysis']);
-    expect(enabledIds(items)).toEqual(['login', 'howto']);
+    expect(ids(items)).toEqual(['login', 'play', 'howto', 'options', 'analysis']);
+    expect(enabledIds(items)).toEqual(['login', 'howto', 'options']);
     expect(items[0].label).toBe('Entrar / Criar conta');
     expect(items[1].label).toBe('Jogar (entre primeiro)');
-    expect(items[3].label).toBe('Análise (entre primeiro)');
+    expect(items[4].label).toBe('Análise (entre primeiro)');
     expect(items[firstEnabled(items)].id).toBe('login');
     expect(playAction(SIGNED_OUT)).toBe('blocked');
   });
 
   it('cloud mode while Clerk loads: a disabled "carregando conta…" instead of Entrar', () => {
     const items = buildMenuItems(SIGNED_OUT, { loading: true });
-    expect(ids(items)).toEqual(['login', 'play', 'howto', 'analysis']);
+    expect(ids(items)).toEqual(['login', 'play', 'howto', 'options', 'analysis']);
     expect(items[0]).toEqual({ id: 'login', label: 'carregando conta…', enabled: false });
-    expect(enabledIds(items)).toEqual(['howto']);
+    expect(enabledIds(items)).toEqual(['howto', 'options']);
     expect(items[firstEnabled(items)].id).toBe('howto');
     // loading wins over a previous failure (a retry is running)
     expect(buildMenuItems(SIGNED_OUT, { loading: true, failed: true })[0].label).toBe('carregando conta…');
@@ -63,9 +63,9 @@ describe('buildMenuItems', () => {
 
   it('cloud mode after a failure: a retry entry instead of Entrar; Jogar and Análise still disabled', () => {
     const items = buildMenuItems(SIGNED_OUT, { failed: true });
-    expect(ids(items)).toEqual(['retry', 'play', 'howto', 'analysis']);
+    expect(ids(items)).toEqual(['retry', 'play', 'howto', 'options', 'analysis']);
     expect(items[0]).toEqual({ id: 'retry', label: 'sem conexão — tentar de novo', enabled: true });
-    expect(enabledIds(items)).toEqual(['retry', 'howto']);
+    expect(enabledIds(items)).toEqual(['retry', 'howto', 'options']);
     expect(items[firstEnabled(items)].id).toBe('retry');
   });
 
@@ -85,7 +85,7 @@ describe('buildMenuItems', () => {
 
   it('signed in without consent: Jogar leads to the term; Sair and Apagar meus dados shown', () => {
     const items = buildMenuItems(NO_TERMS);
-    expect(ids(items)).toEqual(['play', 'howto', 'analysis', 'logout', 'deleteData']);
+    expect(ids(items)).toEqual(['play', 'howto', 'options', 'analysis', 'logout', 'deleteData']);
     expect(enabledIds(items)).toEqual(ids(items));
     expect(items.find((i) => i.id === 'logout')!.label).toBe(`Sair (${mail('ana')})`);
     expect(items.find((i) => i.id === 'deleteData')!.label).toBe('Apagar meus dados');
@@ -94,7 +94,7 @@ describe('buildMenuItems', () => {
 
   it('signed in with consent: Jogar starts the run', () => {
     const items = buildMenuItems(READY);
-    expect(ids(items)).toEqual(['play', 'howto', 'analysis', 'logout', 'deleteData']);
+    expect(ids(items)).toEqual(['play', 'howto', 'options', 'analysis', 'logout', 'deleteData']);
     expect(items[firstEnabled(items)].id).toBe('play');
     expect(playAction(READY)).toBe('start');
   });
@@ -103,13 +103,13 @@ describe('buildMenuItems', () => {
     for (const s of [LOCAL, SIGNED_OUT, NO_TERMS, READY]) expectNeverOnDisabled(buildMenuItems(s));
     for (const flags of [{ loading: true }, { failed: true }]) expectNeverOnDisabled(buildMenuItems(SIGNED_OUT, flags));
     const loading = buildMenuItems(SIGNED_OUT, { loading: true });
-    expect(moveSelection(loading, 2, 1)).toBe(2); // Como jogar is the only enabled item
-    expect(moveSelection(loading, 2, -1)).toBe(2);
+    expect(moveSelection(loading, 2, 1)).toBe(3); // only Como jogar and Opções are enabled
+    expect(moveSelection(loading, 2, -1)).toBe(3);
     const signedOut = buildMenuItems(SIGNED_OUT);
     expect(moveSelection(signedOut, 0, 1)).toBe(2); // skips the disabled Jogar
-    expect(moveSelection(signedOut, 2, 1)).toBe(0); // skips the disabled Análise, wraps
+    expect(moveSelection(signedOut, 3, 1)).toBe(0); // skips the disabled Análise, wraps
     expect(moveSelection(signedOut, 2, -1)).toBe(0);
-    expect(moveSelection(signedOut, 0, -1)).toBe(2);
+    expect(moveSelection(signedOut, 0, -1)).toBe(3);
   });
 
   it('returns fresh items (the scene may keep them while the account changes)', () => {
@@ -123,7 +123,7 @@ describe('menu helpers', () => {
   it('keepSelection keeps an enabled item across rebuilds, else the first enabled', () => {
     const out = buildMenuItems(SIGNED_OUT);
     const ready = buildMenuItems(READY);
-    expect(keepSelection(ready, 'analysis')).toBe(2);
+    expect(keepSelection(ready, 'analysis')).toBe(3);
     expect(keepSelection(ready, 'login')).toBe(0);
     expect(keepSelection(out, 'play')).toBe(0); // Jogar is disabled there
     expect(keepSelection(out, 'analysis')).toBe(0); // so is Análise
@@ -152,7 +152,7 @@ describe('menu helpers', () => {
     const status = { failed: true, offline: true };
     expect(accountStatusLine(READY, false, status)).toBe(`nuvem · ${mail('ana')} · offline (sem envio)`);
     expect(accountStatusLine(NO_TERMS, false, status)).toBe(`nuvem · ${mail('ana')} · termo pendente · offline (sem envio)`);
-    expect(ids(buildMenuItems(READY, status))).toEqual(['play', 'howto', 'analysis', 'logout', 'deleteData']);
+    expect(ids(buildMenuItems(READY, status))).toEqual(['play', 'howto', 'options', 'analysis', 'logout', 'deleteData']);
     expect(playAction(READY)).toBe('start');
   });
 

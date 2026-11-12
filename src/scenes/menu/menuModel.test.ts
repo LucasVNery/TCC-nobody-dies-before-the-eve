@@ -3,7 +3,7 @@ import { MENU_ITEMS, firstEnabled, moveSelection, type MenuItem } from './menuMo
 
 describe('menuModel', () => {
   it('lists items in order with only login disabled', () => {
-    expect(MENU_ITEMS.map((i) => i.id)).toEqual(['login', 'play', 'howto', 'analysis']);
+    expect(MENU_ITEMS.map((i) => i.id)).toEqual(['login', 'play', 'howto', 'options', 'analysis']);
     expect(MENU_ITEMS.filter((i) => !i.enabled).map((i) => i.id)).toEqual(['login']);
     expect(MENU_ITEMS[0].label).toBe('Login (em breve)');
   });
@@ -14,7 +14,7 @@ describe('menuModel', () => {
 
   it('moveSelection skips login and wraps', () => {
     const play = 1;
-    const analysis = 3;
+    const analysis = 4;
     expect(moveSelection(MENU_ITEMS, analysis, 1)).toBe(play);
     expect(moveSelection(MENU_ITEMS, play, -1)).toBe(analysis);
     let i = firstEnabled(MENU_ITEMS);
