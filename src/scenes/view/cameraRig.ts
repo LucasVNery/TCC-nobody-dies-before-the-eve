@@ -12,6 +12,8 @@ import { followLerp } from '../../visual/stepInterpolation';
  */
 export class CameraRig {
   private shakeAmplitude = 0;
+  private shakeScale = 1;
+  private activePunch: { base: number; amount: number; ms: number; startMs: number } | null = null;
 
   constructor(private readonly scene: Phaser.Scene) {}
 
@@ -26,7 +28,10 @@ export class CameraRig {
     main.setBackgroundColor(VOID_COLOR);
     main.setZoom(DEFAULT_ZOOM);
     scene.input.on('wheel', (_pointer: Phaser.Input.Pointer, _objects: unknown[], _dx: number, dy: number) => {
-      main.setZoom(zoomAfterWheel(main.zoom, dy));
+      // The player's own zoom wins: a punch in progress is dropped and the wheel starts from the zoom it began at.
+      const from = this.activePunch ? this.activePunch.base : main.zoom;
+      this.activePunch = null;
+      main.setZoom(zoomAfterWheel(from, dy));
     });
 
     main.ignore(uiObjects);
@@ -39,6 +44,8 @@ export class CameraRig {
    * and decays linearly to 0 over `decayMs`; a weaker request never cuts a stronger shake short.
    */
   shake(px: number, decayMs: number): void {
+    px *= this.shakeScale;
+    if (px <= 0) return;
     const main = this.scene.cameras.main;
     const effect = main.shakeEffect;
     if (effect.isRunning && px < this.shakeAmplitude * (1 - effect.progress)) return;
@@ -51,7 +58,31 @@ export class CameraRig {
 
   /** Once per frame: scales the follow lerp by the frame time so the camera converges at the same rate at any frame rate. */
   update(deltaMs: number): void {
+    const main = this.scene.cameras.main;
     const lerp = followLerp(CAMERA_FOLLOW_LERP, deltaMs);
-    this.scene.cameras.main.setLerp(lerp, lerp);
+    main.setLerp(lerp, lerp);
+    const p = this.activePunch;
+    if (!p) return;
+    const t = (performance.now() - p.startMs) / p.ms;
+    if (t >= 1) {
+      main.setZoom(p.base);
+      this.activePunch = null;
+      return;
+    }
+    main.setZoom(p.base * (1 + p.amount * Math.sin(Math.PI * t)));
+  }
+
+  /** Comfort option: every shake is multiplied by `k` (0 turns the shake off). */
+  setShakeScale(k: number): void {
+    this.shakeScale = Math.max(0, k);
+  }
+
+  /**
+   * A short zoom in and back on the world camera (the parry). Ignored while one runs, and skipped with the shake
+   * turned off, since it is the same kind of screen motion.
+   */
+  punch(amount = 0.04, ms = 140): void {
+    if (this.activePunch || this.shakeScale <= 0) return;
+    this.activePunch = { base: this.scene.cameras.main.zoom, amount: amount * this.shakeScale, ms, startMs: performance.now() };
   }
 }

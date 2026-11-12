@@ -19,11 +19,13 @@ import { CameraRig } from './view/cameraRig';
 import { WorldView } from './view/worldView';
 import { FeedbackView } from './view/feedbackView';
 import { FxView } from './view/fxView';
+import { ScreenFxView } from './view/screenFxView';
+import { ScreenFxModel } from '../visual/fx/screenFxModel';
 import { cuesFor } from '../visual/fx/fxTable';
 import { DebugDraw } from './view/debugDraw';
 import { GameplayHud, WEAPON_LABELS } from './hud/gameplayHud';
 import { VISUAL_VERSION } from '../telemetry/schema';
-import { optionsLog } from '../visual/fx/options';
+import { optionsLog, shakeScale } from '../visual/fx/options';
 import { optionsFromRegistry } from './options/optionsStore';
 import { MetricsAggregator } from '../debug/analysis/metricsAggregator';
 import { EventTape } from '../debug/analysis/eventTape';
@@ -61,6 +63,10 @@ export class ArenaScene extends Phaser.Scene {
   private debugDraw!: DebugDraw;
   private feedback!: FeedbackView;
   private fx!: FxView;
+  private screenFx!: ScreenFxView;
+  private screenFxModel!: ScreenFxModel;
+  /** Comfort option read every frame; kept in sync by the options store. */
+  private flashes = true;
   private hud!: GameplayHud;
   private panel!: AnalysisPanel;
   private gate!: RefreshGate;
@@ -119,7 +125,15 @@ export class ArenaScene extends Phaser.Scene {
     this.fx = new FxView(this);
     this.hud = new GameplayHud(this, gates());
     this.cameraRig = new CameraRig(this);
-    this.cameraRig.attach(this.world.playerSprite.gameObject, this.hud.objects);
+    this.screenFx = new ScreenFxView(this);
+    this.screenFxModel = new ScreenFxModel();
+    this.cameraRig.attach(this.world.playerSprite.gameObject, [...this.hud.objects, ...this.screenFx.objects]);
+    const applyOptions = (o: ReturnType<typeof options.get>): void => {
+      this.cameraRig.setShakeScale(shakeScale(o.shake));
+      this.flashes = o.flashes;
+    };
+    applyOptions(options.get());
+    const offOptions = options.onChange(applyOptions);
 
     const keyboard = this.input.keyboard;
     if (!keyboard) throw new Error('Keyboard input plugin not available');
@@ -163,6 +177,7 @@ export class ArenaScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       alive = false;
       offAccount?.();
+      offOptions();
       hotkeys.unbind();
       this.playerInput.destroy();
       // PlayerInput's keys were added with capture on; captures are global, so drop them before the next scene.
@@ -195,7 +210,15 @@ export class ArenaScene extends Phaser.Scene {
           // Cue-driven presentation (particles, afterimages): its own guard, for the same reason.
           try {
             const now = performance.now();
-            for (const cue of cuesFor(e)) this.fx.handleCue(cue, stack.encounter, e, now);
+            for (const cue of cuesFor(e)) {
+              this.fx.handleCue(cue, stack.encounter, e, now);
+              if (cue.id === 'player_hurt') this.screenFxModel.hurt(now);
+              else if (cue.id === 'player_death') this.screenFxModel.death(now);
+              else if (cue.id === 'parry') {
+                this.screenFxModel.parry(now);
+                this.cameraRig.punch();
+              }
+            }
           } catch (err) {
             console.warn('[fx] failed to apply a cue', err);
           }
@@ -262,7 +285,9 @@ export class ArenaScene extends Phaser.Scene {
       enemyWisdom: director.enemyWisdom,
     });
     this.feedback.update(encounter);
-    this.fx.update(encounter, this.world.playerSprite, performance.now());
+    const now = performance.now();
+    this.fx.update(encounter, this.world.playerSprite, now);
+    this.screenFx.apply(this.screenFxModel.state(now, player.hp / PLAYER_MAX_HP, this.flashes));
     this.debugDraw.draw(encounter);
 
     if (!this.gate.due(performance.now(), this.panel.visible)) return;
