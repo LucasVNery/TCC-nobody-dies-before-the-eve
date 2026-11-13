@@ -9,7 +9,8 @@ import { toScreen, type GroundProjection } from '../groundProjection';
 
 /**
  * Max chunk side in native (texture) pixels, apron included. 1024 keeps the game floor at
- * 15 textures (3 of the 6x3 grid have no tiles and are skipped; at most ~12 on screen at the
+ * 15 textures (3 of the 6x3 grid overlap no cell and are skipped; void cells do not change the
+ * set, so every room has the same 15; at most ~12 on screen at the
  * minimum zoom, one batch) and a room rebuild cheap: each render target costs a fixed
  * setup, so fewer, larger chunks rebuild faster. GPU memory: ~51 MB of RGBA colour, and
  * Phaser's DynamicTexture always attaches a DEPTH_STENCIL renderbuffer of the same size,
@@ -113,11 +114,15 @@ export function planFloorChunks(
     clamp(Math.ceil((hi + apron - a) / step) - 1, n),
   ];
   const grid: FloorStamp[][] = Array.from({ length: nx * ny }, () => []);
+  // Grid cells that some layout cell overlaps, void or not: the chunk set depends only on the layout's size, so
+  // every room (whatever its silhouette) has the same chunk geometry and FloorView reuses the same textures.
+  const covered: boolean[] = new Array<boolean>(nx * ny).fill(false);
   for (const cell of cells) {
     const [i0, i1] = span(cell.x, cell.x + texture.width, ax, nx);
     const [j0, j1] = span(cell.y, cell.y + texture.height, ay, ny);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) covered[j * nx + i] = true;
     const index = indices[cell.r][cell.c];
-    if (index < 0) continue; // void cell: nothing to stamp
+    if (index < 0) continue; // void cell: nothing to stamp, but its chunk stays
     const tint = tintFor(cell.r, cell.c) ?? 0xffffff;
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
@@ -130,8 +135,8 @@ export function planFloorChunks(
   const chunks: FloorChunk[] = [];
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
+      if (!covered[j * nx + i]) continue;
       const stamps = grid[j * nx + i];
-      if (stamps.length === 0) continue;
       const x0 = ax + i * step;
       const y0 = ay + j * step;
       const w = Math.min(step, maxX - x0);

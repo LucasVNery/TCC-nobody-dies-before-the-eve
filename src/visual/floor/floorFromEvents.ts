@@ -41,6 +41,11 @@ function runSeedFromEvents(events: readonly LoggedEvent[], runIdx: number): numb
   return null;
 }
 
+/**
+ * @deprecated Legacy: the pre-arena floor (a plain tileset, no theme, plan, props or medallion). It no longer
+ * rebuilds what the game showed and has no production caller. To replay a logged room as the player saw it, use
+ * arenaRoomFromEvents (the game's FloorTracker goes through the same buildArenaRoom).
+ */
 export function floorFromEvents(
   events: readonly LoggedEvent[],
   runIdx: number,

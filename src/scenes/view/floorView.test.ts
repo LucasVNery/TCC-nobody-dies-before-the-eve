@@ -7,6 +7,7 @@ import { planFloorChunks } from '../../visual/floor/floorChunks';
 import { worldCameraBounds } from '../../visual/cameraDefaults';
 import { MIN_ZOOM } from '../../visual/cameraZoom';
 import { ARENA_BOUNDS } from '../../combat/movementDefs';
+import { ARENA_THEMES } from '../../visual/arena/arenaTheme';
 
 interface Draw { key: string; frame: string | number | undefined; x: number; y: number; alpha: number; tint: number }
 
@@ -256,6 +257,23 @@ describe('FloorView', () => {
     renderer.emit('restorewebgl');
     expect(created.map((t) => t.draws)).toEqual(before);
     expect(created.every((t) => t.batches === 2 && !t.destroyed)).toBe(true);
+  });
+
+  it('a WebGL context restore redraws the floor with the room theme (tinted stamps, not the untinted default)', () => {
+    const { scene, created, renderer } = stubScene();
+    const view: View = new FloorView(scene, ORIGIN, GROUND_PROJECTION, FLOOR_TILE_IDS);
+    const theme = ARENA_THEMES.sandstone;
+    view.rebuild(layout(19, 25, SKIRT_TILES), theme);
+    const before = created.map((t) => [...t.draws]);
+    const tints = (draws: Draw[][]) => new Set(draws.flat().map((d) => d.tint));
+    expect(tints(before).has(theme.floorTint)).toBe(true);
+    expect(tints(before).has(theme.edgeTint)).toBe(true);
+    for (const t of created) t.draws = [];
+    renderer.emit('restorewebgl');
+    const after = created.map((t) => t.draws);
+    expect(after).toEqual(before);
+    expect(tints(after).has(theme.floorTint)).toBe(true);
+    expect(tints(after).has(0xffffff)).toBe(false); // no playable cell went back to the untinted default
   });
 
   it('works without a renderer slice (Canvas or tests): no restore hook', () => {

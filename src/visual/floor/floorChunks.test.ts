@@ -4,6 +4,8 @@ import { FLOOR_TILE_IDS, FLOOR_TILE_TEXTURE } from './floorAssets';
 import { SKIRT_TILES, type FloorLayout } from './composeFloor';
 import { skirtTint } from './skirtTint';
 import { ARENA_THEMES } from '../arena/arenaTheme';
+import { composeArenaFloor } from '../arena/composeArena';
+import { applyPlan } from '../arena/arenaPlan';
 import { GROUND_PROJECTION, toScreen } from '../groundProjection';
 
 function layout(rows: number, cols: number, skirt: number): FloorLayout {
@@ -194,6 +196,33 @@ describe('planFloorChunks with void and theme', () => {
     expect(stamps.some((s) => s.r === 1 && s.c === 1)).toBe(false);
     expect(stamps.some((s) => s.r === 0 && s.c === 2)).toBe(false);
     expect(stamps.every((s) => s.index >= 0)).toBe(true);
+  });
+
+  it('two layouts of the same size but different plans give the same chunk geometry (textures reused every room)', () => {
+    const geometry = (l: FloorLayout) =>
+      plan(l).chunks.map((ch) => ({ x: ch.x, y: ch.y, width: ch.width, height: ch.height, crop: ch.crop }));
+    const full = geometry(GAME_LAYOUT);
+    const seed = 12345;
+    for (const id of ['circle', 'octagon', 'courtyard', 'bridge'] as const) {
+      const l = applyPlan(composeArenaFloor(seed, 25, 19, SKIRT_TILES, ARENA_THEMES.marble), id, seed);
+      expect(l.tiles.flat().some((t) => t === null), `${id} has void`).toBe(true);
+      expect(geometry(l), id).toEqual(full);
+    }
+  });
+
+  it('a chunk whose cells are all void is kept, with no stamps', () => {
+    const l = layout(19, 25, SKIRT_TILES);
+    const tiles = l.tiles as (string | null)[][];
+    // Void the whole skirt: some outer chunks then cover only void cells.
+    for (let r = 0; r < tiles.length; r++) {
+      for (let c = 0; c < tiles[0].length; c++) {
+        const inside = r >= SKIRT_TILES && r < SKIRT_TILES + 19 && c >= SKIRT_TILES && c < SKIRT_TILES + 25;
+        if (!inside) tiles[r][c] = null;
+      }
+    }
+    const chunks = plan(l).chunks;
+    expect(chunks.length).toBe(plan(GAME_LAYOUT).chunks.length);
+    expect(chunks.some((ch) => ch.stamps.length === 0)).toBe(true);
   });
 
   it('tints stamps with the theme colours', () => {

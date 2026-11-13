@@ -10,16 +10,21 @@ import { ChargeTracker } from '../../visual/fx/chargeTracker';
 import { FX_COLORS } from '../../visual/fx/fxSpecs';
 import { ENTITY_SIZE, ENTITY_VISUAL_HEIGHT } from '../../visual/placeholderTextures';
 import { GROUND_PROJECTION, toScreen } from '../../visual/groundProjection';
-import { DAMAGE_NUMBER_MS, shakeFor, telegraphFill } from '../../visual/feedbackDefs';
+import {
+  DAMAGE_NUMBER_MS,
+  TELEGRAPH_COLORS,
+  TELEGRAPH_FILL_ALPHA,
+  TELEGRAPH_OUTLINE_ALPHA,
+  shakeFor,
+  telegraphFill,
+  telegraphStrokes,
+} from '../../visual/feedbackDefs';
 import { rangeEllipseSize, sectorPoints } from './debugDraw';
 
 const ARC_FADE_MS = 150;
 const ARC_ALPHA = 0.35;
 const PLAYER_ARC_COLOR = 0xffffff;
 const ENEMY_ARC_COLOR = 0xff5252;
-const TELEGRAPH_OUTLINE_ALPHA = 0.55;
-const TELEGRAPH_FILL_ALPHA = 0.35;
-const TELEGRAPH_COLORS = { swing: 0xff9800, combo: 0xff9800, slam: 0xf44336, lunge: 0x00bcd4 } as const;
 const CAP_SAMPLES = 8;
 const RING_MS = 350;
 const POOL_SIZE = 16;
@@ -60,6 +65,23 @@ function crescentPoints(sector: AttackSector, innerFraction: number): Vec2[] {
   for (let i = 0; i <= CRESCENT_SAMPLES; i++) pts.push(at(sector.reach, i));
   for (let i = CRESCENT_SAMPLES; i >= 0; i--) pts.push(at(sector.reach * innerFraction, i));
   return pts;
+}
+
+/**
+ * Strokes one telegraph contour twice: the dark under-stroke, then the coloured line on top (telegraphStrokes), so
+ * the contour keeps a dark edge on the light stone floors. Colour, shape and timing are the caller's, unchanged.
+ */
+export function contour(
+  g: Pick<Phaser.GameObjects.Graphics, 'lineStyle'>,
+  width: number,
+  color: number,
+  alpha: number,
+  stroke: () => void,
+): void {
+  for (const s of telegraphStrokes(width, color, alpha)) {
+    g.lineStyle(s.width, s.color, s.alpha);
+    stroke();
+  }
 }
 
 interface NumberSlot {
@@ -262,8 +284,8 @@ export class FeedbackView {
       };
       // The path cannot shrink onto itself, so the lunge outline pulses faster as the strike nears.
       const pulse = 0.5 + 0.5 * Math.sin(performance.now() / (140 - 80 * fill));
-      g.lineStyle(2 + 2 * fill, color, TELEGRAPH_OUTLINE_ALPHA + 0.35 * pulse * fill);
-      g.strokePoints(stadium(travel), true);
+      const path = stadium(travel);
+      contour(g, 2 + 2 * fill, color, TELEGRAPH_OUTLINE_ALPHA + 0.35 * pulse * fill, () => g.strokePoints(path, true));
       g.fillStyle(color, TELEGRAPH_FILL_ALPHA);
       g.fillPoints(stadium(travel * fill), true);
       return;
@@ -272,12 +294,10 @@ export class FeedbackView {
       const c = toScreen(t.origin, GROUND_PROJECTION);
       const full = rangeEllipseSize(t.reach, GROUND_PROJECTION);
       const part = rangeEllipseSize(t.reach * fill, GROUND_PROJECTION);
-      g.lineStyle(2, color, TELEGRAPH_OUTLINE_ALPHA);
-      g.strokeEllipse(c.x, c.y, full.width, full.height);
+      contour(g, 2, color, TELEGRAPH_OUTLINE_ALPHA, () => g.strokeEllipse(c.x, c.y, full.width, full.height));
       // Closing contour: lands on the strike's edge exactly when it hits.
       const closing = rangeEllipseSize(t.reach * (CONTOUR_START - (CONTOUR_START - 1) * fill), GROUND_PROJECTION);
-      g.lineStyle(3, color, 0.3 + 0.6 * fill);
-      g.strokeEllipse(c.x, c.y, closing.width, closing.height);
+      contour(g, 3, color, 0.3 + 0.6 * fill, () => g.strokeEllipse(c.x, c.y, closing.width, closing.height));
       g.fillStyle(color, TELEGRAPH_FILL_ALPHA);
       g.fillEllipse(c.x, c.y, part.width, part.height);
       return;
@@ -288,11 +308,11 @@ export class FeedbackView {
       reach,
       halfAngleRad: t.halfAngleRad,
     });
-    g.lineStyle(2, color, TELEGRAPH_OUTLINE_ALPHA);
-    g.strokePoints(sectorPoints(sector(t.reach), GROUND_PROJECTION), true);
+    const outline = sectorPoints(sector(t.reach), GROUND_PROJECTION);
+    contour(g, 2, color, TELEGRAPH_OUTLINE_ALPHA, () => g.strokePoints(outline, true));
     // Closing contour: lands on the strike's edge exactly when it hits.
-    g.lineStyle(3, color, 0.3 + 0.6 * fill);
-    g.strokePoints(sectorPoints(sector(t.reach * (CONTOUR_START - (CONTOUR_START - 1) * fill)), GROUND_PROJECTION), true);
+    const closing = sectorPoints(sector(t.reach * (CONTOUR_START - (CONTOUR_START - 1) * fill)), GROUND_PROJECTION);
+    contour(g, 3, color, 0.3 + 0.6 * fill, () => g.strokePoints(closing, true));
     g.fillStyle(color, TELEGRAPH_FILL_ALPHA);
     g.fillPoints(sectorPoints(sector(t.reach * fill), GROUND_PROJECTION), true);
   }

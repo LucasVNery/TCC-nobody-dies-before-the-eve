@@ -23,6 +23,7 @@ import { FxView } from './view/fxView';
 import { AudioDirector } from '../audio/audioDirector';
 import { audioFromRegistry } from '../audio/audioRegistry';
 import { ScreenFxView } from './view/screenFxView';
+import { ArenaAirView } from './view/arenaAirView';
 import { ScreenFxModel } from '../visual/fx/screenFxModel';
 import { cuesFor } from '../visual/fx/fxTable';
 import { DebugDraw } from './view/debugDraw';
@@ -72,6 +73,7 @@ export class ArenaScene extends Phaser.Scene {
   private audio!: AudioDirector;
   private screenFx!: ScreenFxView;
   private screenFxModel!: ScreenFxModel;
+  private air!: ArenaAirView;
   /** Comfort option read every frame; kept in sync by the options store. */
   private flashes = true;
   private hud!: GameplayHud;
@@ -144,7 +146,14 @@ export class ArenaScene extends Phaser.Scene {
     this.scene.sendToBack(ARENA_SKY_KEY);
     const sky = this.scene.get(ARENA_SKY_KEY) as ArenaSkyScene;
     // Every Phaser object exists before the camera rig splits world and UI.
-    this.world = new WorldView(this, sky);
+    // Light and air (screen space, on the UI camera under the HUD): takes each room's light colour with the sky.
+    this.air = new ArenaAirView(this);
+    this.world = new WorldView(this, {
+      setTheme: (theme) => {
+        sky.setTheme(theme);
+        this.air.setTheme(theme);
+      },
+    });
     this.debugDraw = new DebugDraw(this);
     this.feedback = new FeedbackView(this, {
       shake: (px, decayMs) => this.cameraRig.shake(px, decayMs),
@@ -166,7 +175,12 @@ export class ArenaScene extends Phaser.Scene {
         this.choosePause();
       },
     });
-    this.cameraRig.attach(this.world.playerSprite.gameObject, [...this.hud.objects, ...this.screenFx.objects, ...this.pauseView.objects]);
+    this.cameraRig.attach(this.world.playerSprite.gameObject, [
+      ...this.air.objects,
+      ...this.hud.objects,
+      ...this.screenFx.objects,
+      ...this.pauseView.objects,
+    ]);
     const applyOptions = (o: ReturnType<typeof options.get>): void => {
       this.cameraRig.setShakeScale(shakeScale(o.shake));
       this.flashes = o.flashes;
@@ -376,10 +390,16 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
-    // Flames and banners move even while paused or behind the curtain (presentation only, never the simulation).
-    this.world.animate(performance.now());
+    // Flames, banners, dust and light move even while paused or behind the curtain (presentation only, never the
+    // simulation).
+    const frameMs = performance.now();
+    this.world.animate(frameMs);
+    const cam = this.cameras.main;
+    this.air.update(frameMs, this.flashes, { x: cam.scrollX * cam.zoom, y: cam.scrollY * cam.zoom });
     const session = this.session;
     if (!session.ready) return;
+    // Read only (like the HUD): the boss room's warmer light follows the director's state.
+    this.air.setBossRoom(session.stack.director.inBossRoom);
     this.resumeGuard = false;
     // Paused (or leaving from the pause): nothing advances and nothing moves; the panel is drawn over the last frame.
     if (this.pause.open) return;

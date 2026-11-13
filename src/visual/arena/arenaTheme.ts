@@ -14,10 +14,12 @@ export interface ArenaTheme {
 }
 
 export const ARENA_THEMES: Record<ThemeId, ArenaTheme> = {
+  // Warm themes keep their warmth in the pale-gold/peach range: a deeper orange-tan floor swallowed the orange
+  // and red telegraph fills (arenaTheme.test checks the fill contrast). Their skirt, mist and light carry the rest.
   limestone: {
     id: 'limestone',
-    floorTint: 0xf3dfb0,
-    edgeTint: 0xd9b877,
+    floorTint: 0xfff5c8,
+    edgeTint: 0xdccfae,
     skirtFar: 0x9a8a6c,
     mistColor: 0xf6e7c8,
     lightColor: 0xffc66b,
@@ -34,8 +36,8 @@ export const ARENA_THEMES: Record<ThemeId, ArenaTheme> = {
   },
   sandstone: {
     id: 'sandstone',
-    floorTint: 0xefc08f,
-    edgeTint: 0xd1945e,
+    floorTint: 0xffeed0,
+    edgeTint: 0xdcc8b0,
     skirtFar: 0x9a6f4f,
     mistColor: 0xf6dcc0,
     lightColor: 0xffb35c,
@@ -43,7 +45,7 @@ export const ARENA_THEMES: Record<ThemeId, ArenaTheme> = {
   },
   mossy: {
     id: 'mossy',
-    floorTint: 0xd9dccb,
+    floorTint: 0xdde0d0,
     edgeTint: 0xb8bda4,
     skirtFar: 0x7c8470,
     mistColor: 0xe6eee0,

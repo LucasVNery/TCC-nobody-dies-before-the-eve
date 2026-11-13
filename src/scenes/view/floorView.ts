@@ -1,9 +1,11 @@
-// Draws the procedural floor (playable rectangle plus darkened skirt) pre-rendered into a
-// few dozen dynamic-texture chunks at the tiles' native resolution, so a frame costs one
-// quad per chunk instead of one per cell. The chunk images live in one container created
-// at construction (before CameraRig.attach, so the UI camera ignores it). A rebuild with
-// the same chunk geometry (every room of the game) clears and redraws the same textures;
-// otherwise it replaces them. The textures live in the game-wide texture manager, so the
+// Draws the procedural floor (playable rectangle plus themed skirt, with the room's void
+// cells left empty) pre-rendered into 15 dynamic-texture chunks at the tiles' native
+// resolution, so a frame costs one quad per chunk instead of one per cell. The chunk images
+// live in one container created at construction (before CameraRig.attach, so the UI camera
+// ignores it). The chunk geometry depends only on the layout's size, never on its void
+// cells (planFloorChunks keeps a chunk even when all its cells are void), so every room of
+// the game rebuilds by clearing and redrawing the same textures; a layout of another size
+// replaces them. The textures live in the game-wide texture manager, so the
 // view frees them itself on scene shutdown/destroy, and redraws the last layout after a
 // WebGL context restore (which empties render targets). Structural scene slice, no
 // Phaser import, so it runs against a stub in tests.

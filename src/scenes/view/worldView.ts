@@ -12,7 +12,7 @@ import { SKIRT_TILES } from '../../visual/floor/composeFloor';
 import { FloorTracker, type ArenaRoom } from '../../visual/floor/floorFromEvents';
 import { FLOOR_TILE_IDS, MEDALLION_KEY, MEDALLION_TEXTURE } from '../../visual/floor/floorAssets';
 import type { ArenaTheme } from '../../visual/arena/arenaTheme';
-import { FLASH_MS } from '../../visual/feedbackDefs';
+import { FLASH_MS, TELEGRAPH_COLORS, telegraphStrokes } from '../../visual/feedbackDefs';
 import { PositionHistory } from '../../visual/stepInterpolation';
 import { FLOOR_DEPTH_BASE, FloorView } from './floorView';
 import { ArenaPropsView } from './arenaPropsView';
@@ -46,7 +46,7 @@ const ITEM_BEAM_PX = 46;
 /** The player flashes red when hurt (the enemy flashes white). */
 const PLAYER_HURT_FLASH = 0xff5252;
 /** Glow around the enemy during a melee telegraph: the telegraph's own colour (see feedbackView). */
-const TELEGRAPH_GLOW = { swing: 0xff9800, combo: 0xff9800, slam: 0xf44336, lunge: 0x00bcd4 } as const;
+const TELEGRAPH_GLOW = TELEGRAPH_COLORS;
 /** Archer aim line during the telegraph: as long as the shot's range, more opaque as the shot nears. */
 const AIM_LINE_COLOR = 0xff1744;
 
@@ -235,8 +235,11 @@ export class WorldView {
         { x: aim.origin.x + aim.direction.x * ARCHER.shotRange, y: aim.origin.y + aim.direction.y * ARCHER.shotRange },
         GROUND_PROJECTION,
       );
-      g.lineStyle(2, AIM_LINE_COLOR, 0.3 + 0.6 * aim.progress);
-      g.lineBetween(from.x, from.y, to.x, to.y);
+      // Dark under-stroke first (see feedbackDefs.telegraphStrokes), so the red line reads on the light stone.
+      for (const s of telegraphStrokes(2, AIM_LINE_COLOR, 0.3 + 0.6 * aim.progress)) {
+        g.lineStyle(s.width, s.color, s.alpha);
+        g.lineBetween(from.x, from.y, to.x, to.y);
+      }
     }
 
     // Items on the ground (logic positions, box centre): a pulsing halo, a thin beam of light and the item itself.
