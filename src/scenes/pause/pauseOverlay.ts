@@ -3,6 +3,7 @@
 // Its objects are UI objects (hand them to CameraRig.attach). Presentation only; PauseModel decides.
 import Phaser from 'phaser';
 import { PAUSE_ITEMS } from './pauseModel';
+import { drawGildedFrame } from '../view/gildedFrame';
 
 const SERIF = 'Georgia, "Times New Roman", serif';
 const CX = 640;
@@ -69,19 +70,7 @@ export class PauseOverlay {
 
   private drawFrame(): void {
     const g = this.frame;
-    const x = CX - PANEL_W / 2;
-    const y = CY - PANEL_H / 2;
-    g.fillGradientStyle(0x232a5e, 0x232a5e, 0x2f2a55, 0x2f2a55, 0.94);
-    g.fillRect(x, y, PANEL_W, PANEL_H);
-    g.lineStyle(2, GOLD, 0.95);
-    g.strokeRect(x, y, PANEL_W, PANEL_H);
-    g.lineStyle(1, GOLD, 0.45);
-    g.strokeRect(x + 8, y + 8, PANEL_W - 16, PANEL_H - 16);
-    // Corner ornaments: a small diamond at each corner of the inner frame.
-    for (const [cx, cy] of [[x + 8, y + 8], [x + PANEL_W - 8, y + 8], [x + 8, y + PANEL_H - 8], [x + PANEL_W - 8, y + PANEL_H - 8]]) {
-      g.fillStyle(GOLD, 1);
-      g.fillPoints([new Phaser.Math.Vector2(cx, cy - 7), new Phaser.Math.Vector2(cx + 5, cy), new Phaser.Math.Vector2(cx, cy + 7), new Phaser.Math.Vector2(cx - 5, cy)], true);
-    }
+    drawGildedFrame(g, CX - PANEL_W / 2, CY - PANEL_H / 2, PANEL_W, PANEL_H);
     // A rule under the subtitle.
     g.lineStyle(1, GOLD, 0.6);
     g.lineBetween(CX - 120, CY - 34, CX + 120, CY - 34);

@@ -30,11 +30,17 @@ import { buildAnalysisView } from '../debug/analysis/analysisViewModel';
 import { AnalysisPanel } from '../debug/analysis/analysisPanel';
 import { loadingCurtain } from './LoadingScene';
 import { RuneSpinner } from './view/runeSpinner';
+import { EpicBackdrop } from './view/epicBackdrop';
+import { drawGildedFrame, fillDiamond } from './view/gildedFrame';
+import { MENU_LAYOUT, MENU_THEME, labelFontSize, menuButtonYs } from './menu/menuLayout';
 
 type Screen = 'main' | 'howto' | 'options' | 'analysis' | 'panel';
 type PanelKind = 'consent' | 'deleteData' | 'import';
 
 const FONT = 'monospace';
+const SERIF = 'Georgia, "Times New Roman", serif';
+/** Sub-screens (Como jogar, Opções, Análise) sit on a gilded panel this far from the screen edges. */
+const PANEL_MARGIN = 48;
 const OPENING_NOTICE = 'abrindo a janela de login…';
 const SHIELDED_KEY_EVENTS = ['keydown', 'keyup', 'keypress'] as const;
 const MENU_KEYS = [
@@ -43,20 +49,10 @@ const MENU_KEYS = [
   Phaser.Input.Keyboard.KeyCodes.ENTER,
   Phaser.Input.Keyboard.KeyCodes.ESC,
 ];
-const BUTTON_W = 480;
-const BUTTON_H = 48;
-const BUTTON_GAP = 16;
-const BUTTONS_TOP = 260;
-const COLOR = {
-  idle: 0x263238,
-  selected: 0x37474f,
-  disabled: 0x1c1c1c,
-  border: 0x607d8b,
-  borderSelected: 0xffeb3b,
-};
 
 /**
- * Main menu, placeholder style (text and rectangles, like the HUD). Mouse (hover/click) and
+ * Main menu, epic style (spec rework-visual-epico §5.4): the dusk backdrop with the arena far away, a serif title and
+ * gilded items; the sub-screens sit on a gilded panel. Mouse (hover/click) and
  * Up/Down + Enter. Como jogar and Análise are sub-screens closed with Esc.
  * Análise is read-only: it reads the stored history (after the previous store holder released it),
  * closes the store right away and never logs an event.
@@ -75,10 +71,13 @@ export class MenuScene extends Phaser.Scene {
   private options!: OptionsStore;
   private optionsText!: Phaser.GameObjects.Text;
   private optionRow = 0;
+  private backdrop!: EpicBackdrop;
+  /** The gilded panel behind the sub-screens. */
+  private subPanel!: Phaser.GameObjects.Graphics;
   private account: Account | undefined;
   private items: MenuItem[] = [];
   private buttons: { rect: Phaser.GameObjects.Rectangle; label: Phaser.GameObjects.Text }[] = [];
-  private mainObjects: Phaser.GameObjects.Text[] = [];
+  private mainObjects: Array<Phaser.GameObjects.Text | Phaser.GameObjects.Graphics> = [];
   private statusText!: Phaser.GameObjects.Text;
   private noticeText!: Phaser.GameObjects.Text;
   private howToText!: Phaser.GameObjects.Text;
@@ -134,18 +133,37 @@ export class MenuScene extends Phaser.Scene {
     this.openingNotice = false;
     this.alive = true;
 
-    const title = this.add.text(640, 120, 'TCC · arena adaptativa', { fontFamily: FONT, fontSize: '40px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
-    const version = this.add.text(640, 172, `protótipo ${GAME_VERSION}`, { fontFamily: FONT, fontSize: '16px', color: '#aaaaaa' }).setOrigin(0.5);
-    this.statusText = this.add.text(640, 210, '', { fontFamily: FONT, fontSize: '16px', color: '#8fd3ff' }).setOrigin(0.5);
-    this.noticeText = this.add.text(640, 610, '', { fontFamily: FONT, fontSize: '16px', color: '#a5d6a7', align: 'center' }).setOrigin(0.5);
-    const hint = this.add.text(640, 660, '↑/↓ + Enter ou mouse', { fontFamily: FONT, fontSize: '14px', color: '#888888' }).setOrigin(0.5);
-    this.mainObjects = [title, version, this.statusText, this.noticeText, hint];
+    const L = MENU_LAYOUT;
+    // The backdrop first: everything else is drawn over it.
+    this.backdrop = new EpicBackdrop(this, { halo: { x: 640, y: 150 }, farArena: true });
+    const title = this.add
+      .text(640, L.titleY, 'ARENA ADAPTATIVA', { fontFamily: SERIF, fontSize: '52px', color: '#ffe7a8', fontStyle: 'bold' })
+      .setOrigin(0.5)
+      .setLetterSpacing(10)
+      .setShadow(0, 0, '#f2c46d', 18, false, true);
+    const rule = this.add.graphics();
+    rule.lineStyle(1, MENU_THEME.borderSelected, 0.7);
+    rule.lineBetween(640 - 210, L.titleY + 36, 640 - 14, L.titleY + 36);
+    rule.lineBetween(640 + 14, L.titleY + 36, 640 + 210, L.titleY + 36);
+    fillDiamond(rule, 640, L.titleY + 36, 6);
+    const version = this.add
+      .text(640, L.subtitleY, `protótipo ${GAME_VERSION}`, { fontFamily: SERIF, fontSize: '16px', color: '#f6ead0', fontStyle: 'italic' })
+      .setOrigin(0.5);
+    this.statusText = this.add.text(640, L.statusY, '', { fontFamily: SERIF, fontSize: '16px', color: '#cfe3ff' }).setOrigin(0.5);
+    this.noticeText = this.add
+      .text(640, L.noticeY, '', { fontFamily: SERIF, fontSize: '17px', color: '#c8f0c0', align: 'center' })
+      .setOrigin(0.5)
+      .setShadow(0, 1, '#1b1d3a', 4, false, true);
+    const hint = this.add.text(640, L.hintY, '↑ ↓ e Enter, ou o mouse', { fontFamily: SERIF, fontSize: '15px', color: '#f6ead0' }).setOrigin(0.5).setAlpha(0.8);
+    this.mainObjects = [title, rule, version, this.statusText, this.noticeText, hint];
 
-    this.howToText = this.add.text(60, 40, '', { fontFamily: FONT, fontSize: '16px', color: '#ffffff', lineSpacing: 4 });
-    this.analysisText = this.add.text(640, 360, '', { fontFamily: FONT, fontSize: '20px', color: '#ffffff', align: 'center' }).setOrigin(0.5);
-    this.backHint = this.add.text(640, 690, 'Esc: voltar', { fontFamily: FONT, fontSize: '16px', color: '#ffeb3b' }).setOrigin(0.5);
+    this.subPanel = this.add.graphics().setVisible(false);
+    drawGildedFrame(this.subPanel, PANEL_MARGIN, PANEL_MARGIN - 20, 1280 - 2 * PANEL_MARGIN, 720 - 2 * PANEL_MARGIN - 10);
+    this.howToText = this.add.text(PANEL_MARGIN + 40, PANEL_MARGIN + 6, '', { fontFamily: FONT, fontSize: '16px', color: '#f6ead0', lineSpacing: 4 });
+    this.analysisText = this.add.text(640, 360, '', { fontFamily: SERIF, fontSize: '22px', color: '#f6ead0', align: 'center' }).setOrigin(0.5);
+    this.backHint = this.add.text(640, 692, 'Esc: voltar', { fontFamily: SERIF, fontSize: '16px', color: '#ffe7a8' }).setOrigin(0.5);
     this.optionsText = this.add
-      .text(640, 300, '', { fontFamily: FONT, fontSize: '22px', color: '#ffffff', lineSpacing: 14, align: 'left' })
+      .text(640, 330, '', { fontFamily: SERIF, fontSize: '24px', color: '#f6ead0', lineSpacing: 18, align: 'left' })
       .setOrigin(0.5)
       .setVisible(false);
     this.spinners = { status: new RuneSpinner(this), analysis: new RuneSpinner(this, 14), notice: new RuneSpinner(this) };
@@ -203,8 +221,9 @@ export class MenuScene extends Phaser.Scene {
     loadingCurtain(this).release();
   }
 
-  update(): void {
+  update(_time: number, delta: number): void {
     const now = performance.now();
+    this.backdrop.update(now, delta);
     const main = this.screen === 'main';
     const { status, analysis, notice } = this.spinners;
     status.show(main && this.account?.loading === true, 640 - this.statusText.width / 2 - 20, 210);
@@ -232,10 +251,15 @@ export class MenuScene extends Phaser.Scene {
     }
     this.buttons = [];
     const visible = this.screen === 'main';
+    const ys = menuButtonYs(this.items.length);
     this.items.forEach((item, i) => {
-      const y = BUTTONS_TOP + i * (BUTTON_H + BUTTON_GAP);
-      const rect = this.add.rectangle(640, y, BUTTON_W, BUTTON_H, item.enabled ? COLOR.idle : COLOR.disabled).setStrokeStyle(2, COLOR.border);
-      const label = this.add.text(640, y, item.label, { fontFamily: FONT, fontSize: '22px', color: item.enabled ? '#ffffff' : '#666666' }).setOrigin(0.5);
+      const y = ys[i];
+      const rect = this.add
+        .rectangle(640, y, MENU_LAYOUT.buttonW, MENU_LAYOUT.buttonH, item.enabled ? MENU_THEME.idle : MENU_THEME.disabled, 0.92)
+        .setStrokeStyle(1, MENU_THEME.border, item.enabled ? 0.8 : 0.35);
+      const label = this.add
+        .text(640, y, item.label, { fontFamily: SERIF, fontSize: `${labelFontSize(item.label)}px`, color: item.enabled ? MENU_THEME.text : MENU_THEME.textDisabled })
+        .setOrigin(0.5);
       if (item.enabled) {
         rect.setInteractive({ useHandCursor: true });
         rect.on('pointerover', () => this.select(i));
@@ -283,10 +307,16 @@ export class MenuScene extends Phaser.Scene {
     if (!this.items[i]?.enabled) return;
     if (i !== this.selected) this.audio.play('ui_move');
     this.selected = i;
-    this.buttons.forEach(({ rect }, j) => {
-      if (!this.items[j]?.enabled) return;
+    this.buttons.forEach(({ rect, label }, j) => {
+      const item = this.items[j];
+      if (!item?.enabled) return;
       const on = j === i;
-      rect.setFillStyle(on ? COLOR.selected : COLOR.idle).setStrokeStyle(2, on ? COLOR.borderSelected : COLOR.border);
+      rect
+        .setFillStyle(on ? MENU_THEME.selected : MENU_THEME.idle, 0.92)
+        .setStrokeStyle(on ? 2 : 1, on ? MENU_THEME.borderSelected : MENU_THEME.border, on ? 1 : 0.8);
+      // The diamonds widen the label: sized for the framed text so a long label still fits its button.
+      const text = on ? `◆  ${item.label}  ◆` : item.label;
+      label.setText(text).setFontSize(labelFontSize(text)).setColor(on ? MENU_THEME.textSelected : MENU_THEME.text);
     });
   }
 
@@ -587,7 +617,7 @@ export class MenuScene extends Phaser.Scene {
   /** The Options screen: one line per row, the selected one marked. */
   private renderOptions(): void {
     const o = this.options.get();
-    const lines = OPTION_ROWS.map((row, i) => `${i === this.optionRow ? '▶ ' : '   '}${rowLabel(o, row)}`);
+    const lines = OPTION_ROWS.map((row, i) => `${i === this.optionRow ? '◆  ' : '    '}${rowLabel(o, row)}`);
     this.optionsText.setText(['OPÇÕES', '', ...lines]);
   }
 
@@ -616,6 +646,7 @@ export class MenuScene extends Phaser.Scene {
     // Re-read on every show: the account (and with it the development keys) may have changed.
     if (screen === 'howto') this.howToText.setText([...howToPlayLines(toolKeysEnabled(this.account?.state ?? LOCAL_ACCESS))]);
     this.howToText.setVisible(screen === 'howto');
+    this.subPanel.setVisible(screen === 'howto' || screen === 'analysis' || screen === 'options');
     this.analysisText.setVisible(screen === 'analysis').setText(screen === 'analysis' ? 'Carregando histórico...' : '');
     this.optionsText.setVisible(screen === 'options');
     if (screen === 'options') this.renderOptions();

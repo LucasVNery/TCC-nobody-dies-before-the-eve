@@ -9,8 +9,8 @@ export const MENU_LAYOUT = {
   buttonW: 440,
   buttonH: 46,
   gap: 14,
-  noticeY: 650,
-  hintY: 690,
+  noticeY: 622,
+  hintY: 706,
 } as const;
 
 export const MENU_THEME = {
