@@ -54,8 +54,8 @@ describe('HELP_LINES', () => {
   it('is exported', () => {
     expect(HELP_LINES[0]).toBe('Controles:');
   });
-  it('mentions Esc for the menu', () => {
-    expect(HELP_LINES.some((l) => l.includes('Esc') && l.includes('menu'))).toBe(true);
+  it('mentions Esc for the pause, and the way back to the menu from it', () => {
+    expect(HELP_LINES.some((l) => l.includes('Esc') && l.includes('pausa') && l.includes('menu'))).toBe(true);
   });
   it('does not advertise any development key; helpLines adds each group only when enabled', () => {
     expect(HELP_LINES.some((l) => /F\d|Tab/.test(l))).toBe(false);
@@ -76,9 +76,9 @@ describe('HELP_LINES', () => {
 
 describe('hintLine', () => {
   it('lists Tab and F3 only when the development keys are on', () => {
-    expect(hintLine({ toolKeys: true })).toBe('Esc: menu · Tab: painel · H: controles · F3: hitboxes');
+    expect(hintLine({ toolKeys: true })).toBe('Esc: pausa · Tab: painel · H: controles · F3: hitboxes');
     const plain = hintLine({ toolKeys: false });
-    expect(plain).toBe('Esc: menu · H: controles');
+    expect(plain).toBe('Esc: pausa · H: controles');
     expect(plain).not.toMatch(/Tab|F3/);
   });
 });

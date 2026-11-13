@@ -15,6 +15,7 @@ function fakeEngine() {
     setMusic: (mode) => void music.push(mode),
     setVolumes() {},
     setHidden() {},
+    setDucked() {},
     destroy() {},
     activeVoices: 0,
     gains: { master: 1, sfx: 1, music: 1 },

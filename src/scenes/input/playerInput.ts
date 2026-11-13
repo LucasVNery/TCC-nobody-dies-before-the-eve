@@ -97,6 +97,15 @@ export class PlayerInput {
     intents.setSprint(k.sprint.isDown);
   }
 
+  /**
+   * After a pause: a charge or a guard whose key was let go while paused is let go now (both calls do nothing
+   * when nothing is held), so the player is never left charging or blocking with the key up.
+   */
+  syncHeld(intents: PlayerIntents): void {
+    if (!this.keys.charged.isDown) intents.releaseAction();
+    if (!this.keys.guard.isDown) intents.stopBlock();
+  }
+
   snapshot(): InputSnapshot {
     const down: string[] = [];
     for (const [name, key] of Object.entries(this.keys)) if (key.isDown) down.push(name);

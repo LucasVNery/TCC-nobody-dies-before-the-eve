@@ -33,6 +33,9 @@ import { MetricsAggregator } from '../debug/analysis/metricsAggregator';
 import { EventTape } from '../debug/analysis/eventTape';
 import { buildAnalysisView } from '../debug/analysis/analysisViewModel';
 import { AnalysisPanel, RefreshGate } from '../debug/analysis/analysisPanel';
+import { PauseModel } from './pause/pauseModel';
+import { PauseOverlay } from './pause/pauseOverlay';
+import { loadingCurtain } from './LoadingScene';
 
 const STEP_MS = 1000 / 60;
 const PERSIST_INTERVAL_MS = 2000;
@@ -74,8 +77,17 @@ export class ArenaScene extends Phaser.Scene {
   private panel!: AnalysisPanel;
   private gate!: RefreshGate;
   private stepAvg!: MovingAverage;
-  /** Set when Esc already queued the switch to the menu, so a second press in the same frame is ignored. */
+  /** Set once Voltar ao menu queued the switch to the menu, so nothing else happens in this run of the scene. */
   private leaving = false;
+  /** Esc pause: while open the simulation does not advance and no input reaches the player. */
+  private pause = new PauseModel();
+  private pauseView!: PauseOverlay;
+  /**
+   * Set by a resume for the rest of that input pass: the click on Continuar is also a scene-level pointerdown,
+   * which must not become an attack. Cleared at the next update.
+   */
+  private resumeGuard = false;
+  private onPauseChange: (paused: boolean) => void = () => undefined;
 
   constructor() {
     super('ArenaScene');
@@ -83,6 +95,12 @@ export class ArenaScene extends Phaser.Scene {
 
   preload(): void {
     const sheet = { frameWidth: CHARACTER_FRAME_SIZE, frameHeight: CHARACTER_FRAME_SIZE };
+    // The curtain (already up when coming from the menu) shows the real loading progress for most of the bar;
+    // the rest is the session opening its store.
+    const curtain = loadingCurtain(this);
+    const onProgress = (p: number): void => curtain.setProgress(p * 0.8);
+    this.load.on(Phaser.Loader.Events.PROGRESS, onProgress);
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => this.load.off(Phaser.Loader.Events.PROGRESS, onProgress));
     loadFloorTiles(this);
     this.load.spritesheet(ASSET_KEYS.playerIdle, '/assets/characters/player/idle.png', sheet);
     this.load.spritesheet(ASSET_KEYS.playerWalk, '/assets/characters/player/walk.png', sheet);
@@ -96,6 +114,8 @@ export class ArenaScene extends Phaser.Scene {
     // before Esc never restarts a later Arena (the scene object is reused when the menu comes back here).
     let alive = true;
     this.leaving = false;
+    this.pause = new PauseModel();
+    this.resumeGuard = false;
     // Development keys: cloud mode only for an administrator; local mode as before (F4/F6 only with
     // ?boss=demo or in a dev build). Read from the account state when asked, never cached for the run.
     const account = accountFromRegistry(this.registry);
@@ -130,7 +150,17 @@ export class ArenaScene extends Phaser.Scene {
     this.cameraRig = new CameraRig(this);
     this.screenFx = new ScreenFxView(this);
     this.screenFxModel = new ScreenFxModel();
-    this.cameraRig.attach(this.world.playerSprite.gameObject, [...this.hud.objects, ...this.screenFx.objects]);
+    this.pauseView = new PauseOverlay(this, {
+      point: (i) => {
+        this.pause.select(i);
+        this.pauseView.render(this.pause.selected);
+      },
+      choose: (i) => {
+        this.pause.select(i);
+        this.choosePause();
+      },
+    });
+    this.cameraRig.attach(this.world.playerSprite.gameObject, [...this.hud.objects, ...this.screenFx.objects, ...this.pauseView.objects]);
     const applyOptions = (o: ReturnType<typeof options.get>): void => {
       this.cameraRig.setShakeScale(shakeScale(o.shake));
       this.flashes = o.flashes;
@@ -144,13 +174,17 @@ export class ArenaScene extends Phaser.Scene {
     engine.unlock();
     this.input.keyboard?.once('keydown', () => engine.unlock());
     this.input.once('pointerdown', () => engine.unlock());
+    this.onPauseChange = (paused) => {
+      engine.setDucked(paused);
+      engine.play(paused ? 'ui_select' : 'ui_move');
+    };
 
     const keyboard = this.input.keyboard;
     if (!keyboard) throw new Error('Keyboard input plugin not available');
     // Claimed only past the throw above, so a failed create() can never leave the claim held forever.
     // Waits for whoever held the store before (a restarted ArenaScene or the menu's Análise) to close it.
     const storeClaim = claimStore(this.registry);
-    this.playerInput = new PlayerInput(this, () => (session.ready ? this.intents() : null));
+    this.playerInput = new PlayerInput(this, () => (session.ready && !this.pause.open && !this.resumeGuard ? this.intents() : null));
     this.panel = new AnalysisPanel(document.body);
     const hotkeys = bindGatedHotkeys(keyboard, {
       resetProfile: () => { if (session.ready) session.resetProfile(); },
@@ -165,12 +199,17 @@ export class ArenaScene extends Phaser.Scene {
       toggleDebug: () => this.debugDraw.toggle(),
       jumpToBoss: () => { if (session.ready) session.stack.director.debugEnterBoss(); },
       forceBarrage: () => { if (session.ready) session.stack.director.debugBarrage(); },
-      backToMenu: () => {
-        if (this.leaving) return;
-        this.leaving = true;
-        this.scene.start('MenuScene');
-      },
+      pause: () => this.togglePause(),
     }, gates);
+    // The pause menu's own keys (arrows and W/S choose, Enter confirms); inert while it is closed.
+    const pauseKeys: [string, () => void][] = [
+      ['keydown-UP', () => this.movePause(-1)],
+      ['keydown-W', () => this.movePause(-1)],
+      ['keydown-DOWN', () => this.movePause(1)],
+      ['keydown-S', () => this.movePause(1)],
+      ['keydown-ENTER', () => this.choosePause()],
+    ];
+    for (const [event, fn] of pauseKeys) keyboard.on(event, fn);
     // The account can change under a running Arena (a lost session; a sign-in in another tab): the
     // development keys, the live panel, the hitboxes and the hints follow the current account.
     const offAccount = account?.onChange(() => {
@@ -188,6 +227,8 @@ export class ArenaScene extends Phaser.Scene {
       alive = false;
       offAccount?.();
       offOptions();
+      for (const [event, fn] of pauseKeys) keyboard.off(event, fn);
+      engine.setDucked(false);
       this.audio.stop();
       hotkeys.unbind();
       this.playerInput.destroy();
@@ -244,11 +285,53 @@ export class ArenaScene extends Phaser.Scene {
     });
     // Cloud mode never records into the pre-login database: without the account's store the run is
     // in memory only (see openCloudStore), and the player is told so for the whole run.
+    // The curtain goes down once the run can be played (or could not start: never leave the player behind it).
+    void started.finally(() => {
+      if (alive) loadingCurtain(this).release();
+    }).catch(() => undefined); // a failed start is reported where it happens; this chain only lowers the curtain
     void started.then(() => {
       if (alive && account?.mode === 'cloud' && session.ready && session.status().store === 'memory') {
         this.hud.setNotice(UNSAVED_RUN_NOTICE);
       }
     });
+  }
+
+  /** Esc: opens or closes the pause (only once the run is playable, and never while leaving). */
+  private togglePause(): void {
+    if (!this.session.ready || this.leaving) return;
+    this.pause.toggle();
+    this.applyPause();
+  }
+
+  private movePause(delta: 1 | -1): void {
+    if (!this.pause.open || this.leaving) return;
+    this.pause.move(delta);
+    this.pauseView.render(this.pause.selected);
+  }
+
+  private choosePause(): void {
+    if (this.leaving) return;
+    const choice = this.pause.choose();
+    if (choice === 'resume') this.applyPause();
+    else if (choice === 'menu') {
+      // The run is left as it is: what was already sent stays, nothing is waited for (the store flushes in the
+      // background on shutdown). The curtain covers the frozen arena, then the menu takes its place.
+      this.leaving = true;
+      this.onPauseChange(false);
+      void loadingCurtain(this).cover('leave').then(() => this.scene.start('MenuScene'));
+    }
+  }
+
+  /** Shows or hides the panel after the model changed; a resume hands the held keys back to the player. */
+  private applyPause(): void {
+    const open = this.pause.open;
+    this.pauseView.setVisible(open);
+    if (open) this.pauseView.render(this.pause.selected);
+    else {
+      this.resumeGuard = true;
+      this.playerInput.syncHeld(this.intents());
+    }
+    this.onPauseChange(open);
   }
 
   /** Player intents for PlayerInput; only called while the session is ready. */
@@ -279,6 +362,9 @@ export class ArenaScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     const session = this.session;
     if (!session.ready) return;
+    this.resumeGuard = false;
+    // Paused (or leaving from the pause): nothing advances and nothing moves; the panel is drawn over the last frame.
+    if (this.pause.open) return;
     const { encounter, director, accumulator } = session.stack;
     const { player, assaltante } = encounter;
 

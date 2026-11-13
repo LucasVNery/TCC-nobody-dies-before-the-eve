@@ -59,7 +59,7 @@ export const HELP_LINES = [
   '  Espaço       - esquiva (use durante o telegraph do chefe pra i-frames)',
   '  E (segure)   - guarda: aperte bem em cima do golpe = parry, segure de longe = bloqueio',
   '  F            - usar item (cura / poder / bomba)',
-  '  Esc          - voltar ao menu (encerra a run; o histórico fica salvo)',
+  '  Esc          - pausa (continuar, ou voltar ao menu)',
 ];
 
 /** Help lines for the development keys F2/F3/F8/F9; shown only when they are enabled (see toolKeysEnabled). */
@@ -78,7 +78,7 @@ export function helpLines(gates: HotkeyGates): readonly string[] {
 
 /** Footer hint; Tab and F3 are listed only when the development keys are on. */
 export function hintLine(gates: Pick<HotkeyGates, 'toolKeys'>): string {
-  return gates.toolKeys ? 'Esc: menu · Tab: painel · H: controles · F3: hitboxes' : 'Esc: menu · H: controles';
+  return gates.toolKeys ? 'Esc: pausa · Tab: painel · H: controles · F3: hitboxes' : 'Esc: pausa · H: controles';
 }
 
 /** Plain-text bar of `cells` cells for 0..max; any value above 0 shows at least one cell. */

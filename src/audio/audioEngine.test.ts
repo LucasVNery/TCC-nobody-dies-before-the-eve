@@ -153,6 +153,26 @@ describe('AudioEngine', () => {
     expect(later.gains.master).toBe(0.3);
   });
 
+  it('ducks the music (pause) and restores it, keeping the chosen volume across a change', () => {
+    const f = fakeContext();
+    const e = createAudioEngine(() => f.ctx);
+    e.unlock();
+    e.setVolumes({ master: 1, sfx: 1, music: 0.6 });
+    e.setDucked(true);
+    expect(e.gains.music).toBeCloseTo(0.6 * 0.3, 5);
+    expect(e.gains.sfx).toBe(1);
+    e.setVolumes({ master: 1, sfx: 1, music: 1 }); // the options change while paused
+    expect(e.gains.music).toBeCloseTo(0.3, 5);
+    e.setDucked(false);
+    expect(e.gains.music).toBe(1);
+    // Ducked before the context exists: applied when it is created.
+    const g = fakeContext();
+    const later = createAudioEngine(() => g.ctx);
+    later.setDucked(true);
+    later.unlock();
+    expect(later.gains.music).toBeCloseTo(0.6 * 0.3, 5);
+  });
+
   it('destroy closes the context and nothing plays after it', () => {
     const f = fakeContext();
     const e = createAudioEngine(() => f.ctx);

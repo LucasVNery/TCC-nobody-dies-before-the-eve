@@ -10,12 +10,13 @@ export interface HotkeyHandlers {
   toggleDebug(): void;
   jumpToBoss(): void;
   forceBarrage(): void;
-  backToMenu(): void;
+  /** Esc: opens or closes the pause. */
+  pause(): void;
 }
 
 /**
  * F2 reset, F3 debug hitboxes, F4 jump to boss room, F6 force barrage, F8 export, F9 import, Tab panel, H help,
- * Esc back to the menu. H and Esc are always bound (Esc captured). The development keys are bound and captured
+ * Esc pause. H and Esc are always bound (Esc captured). The development keys are bound and captured
  * only when their gate is on: F2/F3/F8/F9/Tab with `gates.toolKeys`, F4/F6 with `gates.debugKeys` (see
  * hotkeyGates); otherwise those keys are left alone, so the browser keeps its defaults, and do nothing in the game.
  * Returns an unbind that removes these listeners and captures (captures are global to the game, not per scene).
@@ -51,7 +52,7 @@ export function bindHotkeys(
     ...debugBindings,
     ...toolBindings,
     ['keydown-H', () => h.toggleHelp()],
-    ['keydown-ESC', () => h.backToMenu()],
+    ['keydown-ESC', () => h.pause()],
   ];
   for (const [event, fn] of bindings) keyboard.on(event, fn);
   return () => {
@@ -93,7 +94,7 @@ export function bindGatedHotkeys(
     jumpToBoss: debug(() => h.jumpToBoss()),
     forceBarrage: debug(() => h.forceBarrage()),
     toggleHelp: () => h.toggleHelp(),
-    backToMenu: () => h.backToMenu(),
+    pause: () => h.pause(),
   };
   let gates = current();
   let unbind: (() => void) | null = bindHotkeys(keyboard, guarded, gates);

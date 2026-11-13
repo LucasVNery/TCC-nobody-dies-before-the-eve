@@ -16,6 +16,8 @@ export interface AudioEngine {
   setVolumes(v: Volumes): void;
   /** Tab hidden or shown: a hidden game makes no sound. */
   setHidden(hidden: boolean): void;
+  /** Pause: the music goes down to a murmur (the effects are not touched); false brings it back. */
+  setDucked(ducked: boolean): void;
   destroy(): void;
   /** Voices sounding right now. */
   readonly activeVoices: number;
@@ -28,6 +30,8 @@ const SAME_SOUND_GAP_MS = 40;
 const MAX_VOICES = 16;
 const LEVEL_GAIN = { 1: 0.8, 2: 1, 3: 1.2 } as const;
 const SILENCE = 0.0001;
+/** Music level while ducked (pause), as a fraction of the chosen music volume. */
+const DUCK_GAIN = 0.3;
 
 interface Graph {
   ctx: AudioContext;
@@ -38,13 +42,13 @@ interface Graph {
   player: MusicPlayer;
 }
 
-function buildGraph(ctx: AudioContext, volumes: Volumes): Graph {
+function buildGraph(ctx: AudioContext, volumes: Volumes, musicGain: number): Graph {
   const master = ctx.createGain();
   const sfx = ctx.createGain();
   const music = ctx.createGain();
   master.gain.value = volumes.master;
   sfx.gain.value = volumes.sfx;
-  music.gain.value = volumes.music;
+  music.gain.value = musicGain;
   sfx.connect(master);
   music.connect(master);
   master.connect(ctx.destination);
@@ -63,6 +67,8 @@ export function createAudioEngine(
   let volumes: Volumes = { master: 0.8, sfx: 1, music: 0.6 };
   let musicMode: MusicMode = 'off';
   let voices = 0;
+  let ducked = false;
+  const musicGain = (): number => volumes.music * (ducked ? DUCK_GAIN : 1);
   const lastPlayed = new Map<SfxId, number>();
 
   const startLayer = (g: Graph, out: GainNode, layer: SfxLayer, onEnded: () => void): void => {
@@ -111,7 +117,7 @@ export function createAudioEngine(
       if (!graph) {
         try {
           // makeContext is non-null here: `dead` starts true without it.
-          graph = buildGraph((makeContext as () => AudioContext)(), volumes);
+          graph = buildGraph((makeContext as () => AudioContext)(), volumes, musicGain());
         } catch {
           dead = true; // blocked or unsupported: the game plays on in silence
           graph = null;
@@ -155,7 +161,12 @@ export function createAudioEngine(
       if (!graph) return;
       graph.master.gain.value = v.master;
       graph.sfx.gain.value = v.sfx;
-      graph.music.gain.value = v.music;
+      graph.music.gain.value = musicGain();
+    },
+
+    setDucked(on) {
+      ducked = on;
+      if (graph) graph.music.gain.value = musicGain();
     },
 
     setHidden(hidden) {

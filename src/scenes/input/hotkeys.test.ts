@@ -49,7 +49,7 @@ function handlers(): Handlers & { calls: string[] } {
     toggleDebug: h('hitboxes'),
     jumpToBoss: h('boss'),
     forceBarrage: h('barrage'),
-    backToMenu: h('menu'),
+    pause: h('pause'),
   };
 }
 
@@ -65,7 +65,7 @@ describe('bindHotkeys', () => {
     expect([...kb.captured]).toEqual([KEY_CODES.ESC]);
     for (const c of DEV_CODES) expect(kb.captured.has(c)).toBe(false);
     for (const k of ALL_KEYS) kb.press(k);
-    expect(h.calls).toEqual(['help', 'menu']);
+    expect(h.calls).toEqual(['help', 'pause']);
   });
 
   it('with everything on binds and captures every development key', () => {
@@ -75,7 +75,7 @@ describe('bindHotkeys', () => {
     expect(kb.bound()).toEqual([...ALL_KEYS].sort());
     for (const c of [...DEV_CODES, KEY_CODES.ESC]) expect(kb.captured.has(c)).toBe(true);
     for (const k of ALL_KEYS) kb.press(k);
-    expect(h.calls).toEqual(['reset', 'hitboxes', 'boss', 'barrage', 'export', 'import', 'panel', 'help', 'menu']);
+    expect(h.calls).toEqual(['reset', 'hitboxes', 'boss', 'barrage', 'export', 'import', 'panel', 'help', 'pause']);
   });
 
   it('local mode without the playtest keys: F2/F3/F8/F9/Tab on, F4/F6 left to the browser', () => {
@@ -106,7 +106,7 @@ describe('bindGatedHotkeys', () => {
     bindGatedHotkeys(kb.plugin, h, () => gates);
     gates = COMMON;
     for (const k of ALL_KEYS) kb.press(k);
-    expect(h.calls).toEqual(['help', 'menu']);
+    expect(h.calls).toEqual(['help', 'pause']);
   });
 
   it('refresh releases the keys no longer allowed, and binds them again for an administrator', () => {

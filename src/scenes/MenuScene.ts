@@ -28,6 +28,8 @@ import { IndexedDbEventStore, type EventStore } from '../telemetry/eventStore';
 import { GAME_VERSION, type LoggedEvent } from '../telemetry/schema';
 import { buildAnalysisView } from '../debug/analysis/analysisViewModel';
 import { AnalysisPanel } from '../debug/analysis/analysisPanel';
+import { loadingCurtain } from './LoadingScene';
+import { RuneSpinner } from './view/runeSpinner';
 
 type Screen = 'main' | 'howto' | 'options' | 'analysis' | 'panel';
 type PanelKind = 'consent' | 'deleteData' | 'import';
@@ -82,6 +84,8 @@ export class MenuScene extends Phaser.Scene {
   private howToText!: Phaser.GameObjects.Text;
   private analysisText!: Phaser.GameObjects.Text;
   private backHint!: Phaser.GameObjects.Text;
+  /** Turning runes beside the lines that wait on something (account, history, sign-out). */
+  private spinners!: { status: RuneSpinner; analysis: RuneSpinner; notice: RuneSpinner };
   private panel: AnalysisPanel | null = null;
   private accountPanel: { kind: PanelKind; destroy(): void } | null = null;
   /** Bumped whenever the Análise screen is left: a stale load drops its result. */
@@ -144,6 +148,7 @@ export class MenuScene extends Phaser.Scene {
       .text(640, 300, '', { fontFamily: FONT, fontSize: '22px', color: '#ffffff', lineSpacing: 14, align: 'left' })
       .setOrigin(0.5)
       .setVisible(false);
+    this.spinners = { status: new RuneSpinner(this), analysis: new RuneSpinner(this, 14), notice: new RuneSpinner(this) };
 
     const keyboard = this.input.keyboard;
     if (!keyboard) throw new Error('Keyboard input plugin not available');
@@ -194,6 +199,20 @@ export class MenuScene extends Phaser.Scene {
     this.buildButtons();
     this.showMain();
     this.onAccountChange();
+    // Coming back from the arena: the menu is built, the curtain can go down (a no-op on the first boot).
+    loadingCurtain(this).release();
+  }
+
+  update(): void {
+    const now = performance.now();
+    const main = this.screen === 'main';
+    const { status, analysis, notice } = this.spinners;
+    status.show(main && this.account?.loading === true, 640 - this.statusText.width / 2 - 20, 210);
+    analysis.show(this.screen === 'analysis' && this.analysisText.visible && this.analysisText.text.startsWith('Carregando'), 640, 316);
+    notice.show(main && this.accountBusy, 640 - this.noticeText.width / 2 - 20, 610);
+    status.update(now);
+    analysis.update(now);
+    notice.update(now);
   }
 
   private currentItems(): MenuItem[] {
@@ -366,7 +385,10 @@ export class MenuScene extends Phaser.Scene {
   private startGame(): void {
     if (this.starting || !this.alive) return;
     this.starting = true;
-    this.scene.start('ArenaScene');
+    // The curtain comes up over the menu first; the arena loads behind it and lowers it once playable.
+    void loadingCurtain(this).cover('enter').then(() => {
+      if (this.alive) this.scene.start('ArenaScene');
+    });
   }
 
   private setNotice(text: string, error = false): void {
