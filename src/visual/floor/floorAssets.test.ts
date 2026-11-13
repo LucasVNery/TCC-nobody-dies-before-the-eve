@@ -2,11 +2,43 @@ import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { FLOOR_TILESET } from './composeFloor';
-import { FLOOR_TILE_IDS, FLOOR_TILE_KEYS, FLOOR_TILE_URLS, loadFloorTiles } from './floorAssets';
+import {
+  FLOOR_TILE_IDS,
+  FLOOR_TILE_KEYS,
+  FLOOR_TILE_URLS,
+  MEDALLION_KEY,
+  MEDALLION_TEXTURE,
+  MEDALLION_URL,
+  loadFloorTiles,
+} from './floorAssets';
 import { readPngRgba } from './testing/readPng';
 
 const TILE_W = 128;
 const TILE_H = 64;
+
+const ALL_TILE_IDS = [
+  'floor_base', 'floor_a', 'floor_b', 'floor_worn', 'floor_edge',
+  'floor_cracked', 'floor_slab', 'floor_carved', 'floor_moss',
+];
+
+// Medallion: a 5x5-cell diamond frame (640x320) holding a disc of radius 2.3 cells. One world
+// unit spans 128 / sqrt(2) ~ 90.5 px across the screen, so the disc is an ellipse with semi-axes
+// ~208 x 104 px around (320, 160); probes inside it are opaque, the corners and the diamond tips
+// outside it are transparent.
+const MEDALLION_W = 640;
+const MEDALLION_H = 320;
+const MEDALLION_TRANSPARENT: [number, number][] = [
+  [0, 0], [639, 0], [0, 319], [639, 319],
+  [20, 160], [619, 160], [320, 8], [320, 311],
+];
+const MEDALLION_OPAQUE: [number, number][] = [
+  [320, 160], [320, 90], [320, 230], [180, 160], [460, 160], [250, 125], [390, 195],
+];
+
+// The game tints every tile multiplicatively per stone theme, so the tiles are light: the base
+// is at least LIGHT_BASE_LUMA_MIN and no tile blows out to white (that would lose the detail
+// the tint keeps).
+const LIGHT_BASE_LUMA_MIN = 150;
 
 const TRANSPARENT_POINTS: [number, number][] = [[0, 0], [127, 0], [0, 63], [127, 63]];
 const OPAQUE_POINTS: [number, number][] = [
@@ -28,12 +60,16 @@ const BACKGROUNDS = [[255, 0, 255], [0, 255, 0]];
 const EDGE_INSET = 3; // px inside the diagonal (vertically)
 const EDGE_TIP_SKIP = 4; // px skipped near the clipped tips
 
-const MEAN_LUMA_MIN = 40;
-const MEAN_LUMA_MAX = 140;
+const MEAN_LUMA_MIN = 120;
+const MEAN_LUMA_MAX = 235;
 const MEAN_LUMA_SPREAD_MAX = 30;
-const BRIGHT_LUMA = 200;
+const BRIGHT_LUMA = 250;
 const BRIGHT_FRACTION_MAX = 0.05;
-const EDGE_DIFF_MAX = 25;
+// 25 with the old dark palette, where mortar and slab tops were ~27 luma apart; the light
+// palette puts them ~57 apart, and the lit and shaded chamfers that meet across every joint
+// scale with it (floor_base against itself: ~27). floor_b's cut corner shows mortar along part
+// of one edge (~35). 40 still fails a tile whose edge differs from the shared joint.
+const EDGE_DIFF_MAX = 40;
 
 function publicPath(url: string): string {
   return fileURLToPath(new URL(`../../../public${url}`, import.meta.url));
@@ -142,20 +178,46 @@ function clipDiamond(png: Png, scale: number): Png {
 const allTilesetIds = [...FLOOR_TILESET.border, ...FLOOR_TILESET.interior.map((t) => t.id)];
 
 describe('floor tile assets', () => {
-  it('every tileset id has a texture key, a url and a PNG file', () => {
-    for (const id of allTilesetIds) {
-      expect(FLOOR_TILE_IDS).toContain(id);
+  it('every tile id has a texture key, a url and a PNG file, and covers the tileset', () => {
+    expect([...FLOOR_TILE_IDS]).toEqual(ALL_TILE_IDS);
+    for (const id of FLOOR_TILE_IDS) {
       expect(FLOOR_TILE_KEYS[id]).toBe(`floor:${id}`);
       expect(FLOOR_TILE_URLS[id]).toBe(`/assets/tiles/floor/${id}.png`);
       expect(existsSync(publicPath(FLOOR_TILE_URLS[id])), `${id}.png exists`).toBe(true);
     }
-    expect([...FLOOR_TILE_IDS].sort()).toEqual([...allTilesetIds].sort());
+    for (const id of allTilesetIds) expect(FLOOR_TILE_IDS).toContain(id);
   });
 
-  it('loadFloorTiles queues one image per tile id', () => {
+  it('loadFloorTiles queues one image per tile id and the medallion', () => {
     const calls: [string, string][] = [];
     loadFloorTiles({ load: { image: (key: string, url: string) => calls.push([key, url]) } });
-    expect(calls).toEqual(FLOOR_TILE_IDS.map((id) => [FLOOR_TILE_KEYS[id], FLOOR_TILE_URLS[id]]));
+    expect(calls).toEqual([
+      ...FLOOR_TILE_IDS.map((id): [string, string] => [FLOOR_TILE_KEYS[id], FLOOR_TILE_URLS[id]]),
+      [MEDALLION_KEY, MEDALLION_URL],
+    ]);
+  });
+
+  it('medallion is a 640x320 diamond with transparent corners and an opaque centre', () => {
+    expect(MEDALLION_KEY).toBe('floor:medallion');
+    expect(MEDALLION_URL).toBe('/assets/tiles/floor/medallion.png');
+    expect(MEDALLION_TEXTURE).toEqual({ width: MEDALLION_W, height: MEDALLION_H });
+    const png = readPngRgba(publicPath(MEDALLION_URL));
+    expect([png.width, png.height]).toEqual([MEDALLION_W, MEDALLION_H]);
+    for (const [x, y] of MEDALLION_TRANSPARENT) expect(alpha(png, x, y), `medallion alpha at (${x},${y})`).toBe(0);
+    for (const [x, y] of MEDALLION_OPAQUE) expect(alpha(png, x, y), `medallion alpha at (${x},${y})`).toBe(255);
+  });
+
+  it('the base tile is light stone', () => {
+    const { data } = loadTile('floor_base');
+    let n = 0;
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] !== 255) continue;
+      n++;
+      sum += luma(data, i);
+    }
+    expect(n).toBeGreaterThan(0);
+    expect(sum / n, 'floor_base mean luminance').toBeGreaterThanOrEqual(LIGHT_BASE_LUMA_MIN);
   });
 
   it('each tile is 128x64 with transparent corners and an opaque diamond', () => {
@@ -199,7 +261,7 @@ describe('floor tile assets', () => {
     expect(shifted.leaks, 'one tile shifted 3 px').toBeGreaterThan(0);
   });
 
-  it('tiles are close in brightness so none competes with telegraphs', () => {
+  it('tiles are light, close in brightness and none blows out to white', () => {
     const means: number[] = [];
     for (const id of FLOOR_TILE_IDS) {
       const { data } = loadTile(id);
