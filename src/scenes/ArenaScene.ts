@@ -420,11 +420,14 @@ export class ArenaScene extends Phaser.Scene {
       hp: player.hp, maxHp: PLAYER_MAX_HP, enemyHp: assaltante.hp, enemyMaxHp: assaltante.maxHp,
       stamina: player.stamina.value,
       weaponLabel: WEAPON_LABELS[player.equippedWeaponId] ?? player.equippedWeaponId,
+      weaponId: player.equippedWeaponId,
       heldItem: encounter.items.held,
       powerActive: encounter.items.powerActive,
       run: director.runIdx + 1, room: director.roomIdx + 1, enc: director.encIdx + 1, encTotal: director.roomEncounterTotal,
       bossRoom: director.inBossRoom,
       enemyWisdom: director.enemyWisdom,
+      nowMs: performance.now(),
+      flashes: this.flashes,
     });
     this.feedback.update(encounter);
     const now = performance.now();

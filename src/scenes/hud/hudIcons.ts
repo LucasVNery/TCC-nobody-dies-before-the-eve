@@ -1,8 +1,9 @@
 // src/scenes/hud/hudIcons.ts
 // Procedural weapon and item icons for the player HUD, drawn with Phaser Graphics inside the gilded sockets.
 // Filled shapes with a gold outline so they stay readable at 36 px on a dusk-blue socket. Presentation only.
-// Every function takes the icon's CENTRE (x, y) and its full width/height `size`.
-import Phaser from 'phaser';
+// Every function takes the icon's CENTRE (x, y) and its full width/height `size`. Type-only Phaser import, so the HUD
+// that uses it stays loadable in tests.
+import type Phaser from 'phaser';
 import type { ItemKind } from '../../game/items';
 import { fillDiamond } from '../view/gildedFrame';
 
@@ -79,11 +80,8 @@ export function drawWeaponIcon(g: Phaser.GameObjects.Graphics, weaponId: string,
   } else {
     fillDiamond(g, x, y, size * 0.4);
     g.lineStyle(w, LIGHT_GOLD, 1);
-    g.strokePoints(
-      [new Phaser.Math.Vector2(x, y - size * 0.4), new Phaser.Math.Vector2(x + size * 0.28, y), new Phaser.Math.Vector2(x, y + size * 0.4), new Phaser.Math.Vector2(x - size * 0.28, y)],
-      true,
-      true,
-    );
+    const pts: Phaser.Types.Math.Vector2Like[] = [{ x, y: y - size * 0.4 }, { x: x + size * 0.28, y }, { x, y: y + size * 0.4 }, { x: x - size * 0.28, y }];
+    g.strokePoints(pts, true, true);
   }
 }
 

@@ -1,52 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { staminaBar, encounterLine, runTag, statusLine, HELP_LINES, helpLines, hintLine, DEBUG_KEYS_HELP_LINE, TOOL_KEYS_HELP_LINES, bannerAlpha, bossBarFill, bossBarLabel, BANNER_HOLD_MS, BANNER_FADE_MS, BOSS_BAR_WIDTH } from './gameplayHud';
-
-describe('staminaBar', () => {
-  it('150 of 150 is a full 15-cell bar', () => {
-    expect(staminaBar(150)).toBe(`[${'#'.repeat(15)}]`);
-  });
-  it('0 is empty', () => {
-    expect(staminaBar(0)).toBe(`[${'-'.repeat(15)}]`);
-  });
-  it('75 is about half (ceil: 7.5 -> 8 cells)', () => {
-    expect(staminaBar(75)).toBe(`[${'#'.repeat(8)}${'-'.repeat(7)}]`);
-  });
-  it('a tiny positive value shows one cell, not a full bar; a drop below max is not full', () => {
-    expect(staminaBar(0.1)).toBe(`[#${'-'.repeat(14)}]`);
-    expect(staminaBar(138)).toBe(`[${'#'.repeat(14)}-]`);
-  });
-  it('clamps above max and below zero', () => {
-    expect(staminaBar(999)).toBe(`[${'#'.repeat(15)}]`);
-    expect(staminaBar(-5)).toBe(`[${'-'.repeat(15)}]`);
-  });
-});
-
-describe('encounterLine', () => {
-  const m = { room: 1, enc: 1, encTotal: 2 };
-  it('regular rooms show encontro (room) and inimigo (encounter)', () => {
-    expect(encounterLine({ ...m, bossRoom: false })).toBe('ENCONTRO 1 · INIMIGO 1/2');
-    expect(encounterLine(m)).toBe('ENCONTRO 1 · INIMIGO 1/2');
-  });
-  it('the boss room reads BOSS ROOM', () => {
-    expect(encounterLine({ ...m, bossRoom: true })).toBe('BOSS ROOM');
-  });
-});
+import { runTag, HELP_LINES, helpLines, hintLine, DEBUG_KEYS_HELP_LINE, TOOL_KEYS_HELP_LINES, bannerAlpha, bossBarFill, bossBarLabel, hpLabel, BANNER_HOLD_MS, BANNER_FADE_MS, BOSS_BAR_WIDTH, BOSS_NAME } from './gameplayHud';
 
 describe('runTag', () => {
   it('prefixes the run number', () => {
     expect(runTag(3)).toBe('run 3');
-  });
-});
-
-describe('statusLine', () => {
-  const m = { hp: 100, maxHp: 120, enemyHp: 400, enemyMaxHp: 400 };
-  it('shows player and enemy HP outside the boss room', () => {
-    expect(statusLine(m)).toBe('HP: 100/120 · inimigo: 400/400');
-  });
-  it('omits the enemy part in the boss room', () => {
-    const s = statusLine({ ...m, bossRoom: true });
-    expect(s).toBe('HP: 100/120');
-    expect(s).not.toContain('inimigo');
   });
 });
 
@@ -97,8 +54,12 @@ describe('bannerAlpha', () => {
 });
 
 describe('bossBarFill', () => {
+  it('the boss bar is 640 px wide', () => {
+    expect(BOSS_BAR_WIDTH).toBe(640);
+  });
   it('scales with hp and clamps', () => {
     expect(bossBarFill(400, 400)).toBe(BOSS_BAR_WIDTH);
+    expect(bossBarFill(100, 400)).toBe(160);
     expect(bossBarFill(200, 400)).toBe(BOSS_BAR_WIDTH / 2);
     expect(bossBarFill(0, 400)).toBe(0);
     expect(bossBarFill(-5, 400)).toBe(0);
@@ -109,8 +70,22 @@ describe('bossBarFill', () => {
 });
 
 describe('bossBarLabel', () => {
-  it('shows CHEFE with hp/max', () => {
-    expect(bossBarLabel(350.2, 400)).toBe('CHEFE  351/400');
-    expect(bossBarLabel(-3, 400)).toBe('CHEFE  0/400');
+  it('is the small hp/max at the right end of the bar (rounded up, never below 0)', () => {
+    expect(bossBarLabel(350.2, 400)).toBe('351/400');
+    expect(bossBarLabel(-3, 400)).toBe('0/400');
+  });
+});
+
+describe('BOSS_NAME', () => {
+  it('is GUARDIÃO DA ARENA', () => {
+    expect(BOSS_NAME).toBe('GUARDIÃO DA ARENA');
+  });
+});
+
+describe('hpLabel', () => {
+  it('reads HP hp/max, rounded up and never below 0', () => {
+    expect(hpLabel(72, 100)).toBe('HP 72/100');
+    expect(hpLabel(71.2, 100)).toBe('HP 72/100');
+    expect(hpLabel(-4, 100)).toBe('HP 0/100');
   });
 });

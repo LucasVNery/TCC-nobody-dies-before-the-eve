@@ -1,17 +1,16 @@
 // src/scenes/view/gildedFrame.ts
 // The gilded panel of the epic UI (pause panel, menu sub-screens): a dusk-blue gradient, a double gold border and
-// a small diamond at each inner corner. Presentation only.
-import Phaser from 'phaser';
+// a small diamond at each inner corner. Presentation only. Type-only Phaser import: modules that draw with it (the
+// gameplay HUD) stay loadable in tests, which never run Phaser.
+import type Phaser from 'phaser';
 
 const GOLD = 0xf2c46d;
 
 /** A gold diamond (rhombus) centred on (x, y), `s` from the centre to the top. */
 export function fillDiamond(g: Phaser.GameObjects.Graphics, x: number, y: number, s: number, color = GOLD, alpha = 1): void {
   g.fillStyle(color, alpha);
-  g.fillPoints(
-    [new Phaser.Math.Vector2(x, y - s), new Phaser.Math.Vector2(x + s * 0.7, y), new Phaser.Math.Vector2(x, y + s), new Phaser.Math.Vector2(x - s * 0.7, y)],
-    true,
-  );
+  const pts: Phaser.Types.Math.Vector2Like[] = [{ x, y: y - s }, { x: x + s * 0.7, y }, { x, y: y + s }, { x: x - s * 0.7, y }];
+  g.fillPoints(pts, true);
 }
 
 /** Draws the frame with its top-left corner at (x, y). */
