@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ScreenFxModel } from './screenFxModel';
+import { FX_COLORS } from './fxSpecs';
 
 describe('ScreenFxModel', () => {
   it('shows nothing at full health with nothing fired', () => {
@@ -65,5 +66,39 @@ describe('ScreenFxModel', () => {
     expect(m.state(0, 1, true).vignetteAlpha).toBeCloseTo(0.6, 5);
     expect(m.state(450, 1, true).vignetteAlpha).toBeGreaterThan(0.2);
     expect(m.state(900, 1, true).vignetteAlpha).toBe(0);
+  });
+
+  it('room change: gold flash peaks at 0.7 and fades to 0 in 520 ms', () => {
+    const m = new ScreenFxModel();
+    m.roomChange(0);
+    const s0 = m.state(0, 1, true);
+    expect(s0.flashAlpha).toBeCloseTo(0.7, 5);
+    expect(s0.flashColor).toBe(FX_COLORS.gold);
+    expect(m.state(260, 1, true).flashAlpha).toBeCloseTo(0.35, 5);
+    expect(m.state(520, 1, true).flashAlpha).toBe(0);
+  });
+
+  it('room change without flashes: no flash, gold edge mark', () => {
+    const m = new ScreenFxModel();
+    m.roomChange(0);
+    const s = m.state(0, 1, false);
+    expect(s.flashAlpha).toBe(0);
+    expect(s.edgeAlpha).toBeGreaterThan(0);
+    expect(s.edgeColor).toBe(FX_COLORS.gold);
+    expect(m.state(520, 1, false).edgeAlpha).toBe(0);
+  });
+
+  it('a stronger parry wins the colour when both coincide', () => {
+    const m = new ScreenFxModel();
+    m.roomChange(100);
+    m.parry(500);
+    const s = m.state(500, 1, true);
+    expect(s.flashColor).toBe(FX_COLORS.parry);
+    const e = m.state(500, 1, false);
+    expect(e.edgeColor).toBe(FX_COLORS.parry);
+    const m2 = new ScreenFxModel();
+    m2.roomChange(0);
+    m2.parry(0);
+    expect(m2.state(0, 1, true).flashColor).toBe(FX_COLORS.gold);
   });
 });
