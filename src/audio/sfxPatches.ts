@@ -4,9 +4,9 @@
 // two inharmonic sines (metal); the parry is a bell, the brightest sound in the game; the denial is a dry low square.
 import { FX_IDS, type FxId } from '../visual/fx/fxTable';
 
-export type SfxId = FxId | 'low_hp_beat' | 'ui_move' | 'ui_select';
+export type SfxId = FxId | 'low_hp_beat' | 'ui_move' | 'ui_select' | 'room_enter';
 
-export const SFX_IDS: readonly SfxId[] = [...FX_IDS, 'low_hp_beat', 'ui_move', 'ui_select'];
+export const SFX_IDS: readonly SfxId[] = [...FX_IDS, 'low_hp_beat', 'ui_move', 'ui_select', 'room_enter'];
 
 export interface SfxLayer {
   wave: 'sine' | 'triangle' | 'square' | 'sawtooth' | 'noise';
@@ -83,6 +83,8 @@ export const SFX_PATCHES: Record<SfxId, readonly SfxLayer[]> = {
   // Menu
   ui_move: [tone('triangle', 880, 40, 0.1, { attackMs: 2 })],
   ui_select: [tone('triangle', 660, 70, 0.14), tone('triangle', 990, 110, 0.14, { delayMs: 60 })],
+  // Entering a room: two soft ascending notes
+  room_enter: [tone('sine', 440, 220, 0.12, { attackMs: 10 }), tone('sine', 660, 340, 0.12, { attackMs: 10, delayMs: 140 })],
 };
 
 /** Length of a patch: its longest layer, delay included. */

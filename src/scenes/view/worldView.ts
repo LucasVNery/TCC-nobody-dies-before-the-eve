@@ -67,6 +67,9 @@ export class WorldView {
   private readonly projectileGraphics: Phaser.GameObjects.Graphics;
   private readonly itemGraphics: Phaser.GameObjects.Graphics;
   private readonly auraGraphics: Phaser.GameObjects.Graphics;
+  private readonly arrivalRing: Phaser.GameObjects.Graphics;
+  private frozen = false;
+  private heldRoom: ArenaRoom | null = null;
   private stepped = false;
   private playerFlashUntil = 0;
   private enemyFlashUntil = 0;
@@ -86,6 +89,7 @@ export class WorldView {
     this.props = new ArenaPropsView(scene, ARENA_BOUNDS);
     this.applyRoom(this.floorTracker.initial());
     this.auraGraphics = scene.add.graphics().setDepth(AURA_DEPTH);
+    this.arrivalRing = scene.add.graphics().setDepth(AURA_DEPTH + 1);
     this.projectileGraphics = scene.add.graphics();
     this.projectileGraphics.setDepth(90000);
     this.itemGraphics = scene.add.graphics();
@@ -112,10 +116,48 @@ export class WorldView {
   handleEvent(e: LoggedEvent): void {
     try {
       const room = this.floorTracker.apply(e);
-      if (room) this.applyRoom(room);
+      if (room) {
+        if (this.frozen) this.heldRoom = room;
+        else this.applyRoom(room);
+      }
     } catch (err) {
       console.warn('[floor] failed to update', err);
     }
+  }
+
+  /** While frozen (death screen) sync and recordStep do nothing and only the last room change is kept; unfreezing applies it. */
+  freeze(on: boolean): void {
+    this.frozen = on;
+    if (on) return;
+    const room = this.heldRoom;
+    this.heldRoom = null;
+    if (!room) return;
+    try {
+      this.applyRoom(room);
+    } catch (err) {
+      console.warn('[floor] failed to update', err);
+    }
+  }
+
+  /** The fallen player: grey and half faded. The next sync restores the normal tint. */
+  setPlayerFallen(on: boolean): void {
+    if (on) this.playerSprite.setTint(0x7a7f8c);
+    this.playerSprite.gameObject.setAlpha(on ? 0.55 : 1);
+  }
+
+  /** The enemy's arrival: its alpha and a gold ring expanding on the ground at its feet. null clears both. */
+  setArrival(a: { alpha: number; ring: number | null } | null): void {
+    const g = this.arrivalRing;
+    g.clear();
+    if (a === null) {
+      this.assaltanteSprite.gameObject.setAlpha(1);
+      return;
+    }
+    this.assaltanteSprite.gameObject.setAlpha(a.alpha);
+    if (a.ring === null) return;
+    const size = rangeEllipseSize(30 + 80 * a.ring, GROUND_PROJECTION);
+    g.lineStyle(3, 0xffd54f, 0.8 * (1 - a.ring));
+    g.strokeEllipse(this.assaltanteSprite.gameObject.x, this.assaltanteSprite.gameObject.y, size.width, size.height);
   }
 
   /** Per-frame motion of the arena's props (flames, banners). Presentation only: also runs while paused. */
@@ -172,6 +214,7 @@ export class WorldView {
 
   /** Records the step positions; called after every simulation step. */
   recordStep(encounter: Encounter<ProfileSink>): void {
+    if (this.frozen) return;
     this.playerTrail.push(encounter.player.position);
     this.assaltanteTrail.push(encounter.assaltante.position);
     this.stepped = true;
@@ -197,6 +240,7 @@ export class WorldView {
   // so hitboxes lead the sprite by up to one step (~4 px walking, ~11 px dashing).
   /** Draws the sprites `alpha` of a step past the previous step (presentation only; logic keeps the step positions). */
   sync(encounter: Encounter<ProfileSink>, playerMoving: boolean, alpha: number): void {
+    if (this.frozen) return;
     if (!this.stepped) this.recordStep(encounter); // first frame before any step
     this.playerSprite.syncPosition(this.playerTrail.at(alpha));
     this.playerSprite.syncDirection(encounter.player.facing, playerMoving);

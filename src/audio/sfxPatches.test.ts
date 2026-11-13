@@ -7,7 +7,7 @@ const minFreq = (id: SfxId): number => Math.min(...SFX_PATCHES[id].filter((l) =>
 
 describe('SFX_PATCHES', () => {
   it('has a sound for every cue and for the three extras', () => {
-    expect([...SFX_IDS].sort()).toEqual([...FX_IDS, 'low_hp_beat', 'ui_move', 'ui_select'].sort());
+    expect([...SFX_IDS].sort()).toEqual([...FX_IDS, 'low_hp_beat', 'ui_move', 'ui_select', 'room_enter'].sort());
     for (const id of SFX_IDS) expect(SFX_PATCHES[id].length, id).toBeGreaterThan(0);
   });
 

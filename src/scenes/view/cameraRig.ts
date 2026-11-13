@@ -15,11 +15,37 @@ export class CameraRig {
   private shakeScale = 1;
   private activePunch: { base: number; amount: number; ms: number; startMs: number } | null = null;
 
+  private follow: Phaser.GameObjects.Container | null = null;
+  private zoomBase: number | null = null;
+
   constructor(private readonly scene: Phaser.Scene) {}
+
+  /** Death-screen zoom: the zoom at the first call times `k`. Ignores the wheel; no effect with the shake off. */
+  holdZoom(k: number): void {
+    if (this.shakeScale <= 0) return;
+    const main = this.scene.cameras.main;
+    if (this.zoomBase === null) {
+      this.activePunch = null;
+      this.zoomBase = main.zoom;
+    }
+    main.setZoom(this.zoomBase * k);
+  }
+
+  releaseZoom(): void {
+    if (this.zoomBase === null) return;
+    this.scene.cameras.main.setZoom(this.zoomBase);
+    this.zoomBase = null;
+  }
+
+  /** Centres the camera on the followed container now, without gliding. */
+  snap(): void {
+    if (this.follow) this.scene.cameras.main.centerOn(this.follow.x, this.follow.y);
+  }
 
   /** All world objects must already exist when this is called. */
   attach(follow: Phaser.GameObjects.Container, uiObjects: Phaser.GameObjects.GameObject[]): void {
     const scene = this.scene;
+    this.follow = follow;
     const bounds = worldCameraBounds(ARENA_BOUNDS, GROUND_PROJECTION, SKIRT_TILES);
 
     const main = scene.cameras.main;
@@ -28,6 +54,7 @@ export class CameraRig {
     main.setBackgroundColor(voidBackground());
     main.setZoom(DEFAULT_ZOOM);
     scene.input.on('wheel', (_pointer: Phaser.Input.Pointer, _objects: unknown[], _dx: number, dy: number) => {
+      if (this.zoomBase !== null) return; // a zoom hold (death screen) ignores the wheel
       // The player's own zoom wins: a punch in progress is dropped and the wheel starts from the zoom it began at.
       const from = this.activePunch ? this.activePunch.base : main.zoom;
       this.activePunch = null;
