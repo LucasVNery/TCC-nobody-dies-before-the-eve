@@ -6,6 +6,13 @@ export const CAMERA_FOLLOW_LERP = 0.12;
 
 /** Background color shown outside the map. */
 export const VOID_COLOR = 0x0b0e13;
+/** The world camera's background is fully transparent: the arena sky scene beneath shows through void cells. */
+export const VOID_ALPHA = 0;
+
+/** VOID_COLOR at VOID_ALPHA as a CSS colour (Phaser's camera reads the alpha and goes transparent at 0). */
+export function voidBackground(): string {
+  return `rgba(${(VOID_COLOR >> 16) & 0xff},${(VOID_COLOR >> 8) & 0xff},${VOID_COLOR & 0xff},${VOID_ALPHA})`;
+}
 
 /**
  * Screen-space camera bounds: the bounding box of the four projected corners

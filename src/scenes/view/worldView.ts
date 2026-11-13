@@ -8,12 +8,14 @@ import { ASSET_KEYS } from '../../visual/assetRegistry';
 import { ENTITY_VISUAL_WIDTH, ENTITY_VISUAL_HEIGHT } from '../../visual/placeholderTextures';
 import { GROUND_PROJECTION, toScreen } from '../../visual/groundProjection';
 import { DirectionalSprite } from '../../visual/directionalSprite';
-import { FLOOR_TILESET, SKIRT_TILES } from '../../visual/floor/composeFloor';
-import { FloorTracker } from '../../visual/floor/floorFromEvents';
-import { FLOOR_TILE_IDS } from '../../visual/floor/floorAssets';
+import { SKIRT_TILES } from '../../visual/floor/composeFloor';
+import { FloorTracker, type ArenaRoom } from '../../visual/floor/floorFromEvents';
+import { FLOOR_TILE_IDS, MEDALLION_KEY, MEDALLION_TEXTURE } from '../../visual/floor/floorAssets';
+import type { ArenaTheme } from '../../visual/arena/arenaTheme';
 import { FLASH_MS } from '../../visual/feedbackDefs';
 import { PositionHistory } from '../../visual/stepInterpolation';
-import { FloorView } from './floorView';
+import { FLOOR_DEPTH_BASE, FloorView } from './floorView';
+import { ArenaPropsView } from './arenaPropsView';
 import { rangeEllipseSize } from './debugDraw';
 import { BOSS_BASE_TINT, enemyTint } from '../../visual/enemyTint';
 import { playerTint } from '../../visual/playerTint';
@@ -25,6 +27,17 @@ const WALK_FRAME_COUNT = 6;
  * character sprite (depth = world x + y >= 0), so the translucent fill never paints over the player.
  */
 export const AURA_DEPTH = -50000;
+/** The medallion lies on the floor: just above the floor chunks, below the aura, telegraphs and every sprite. */
+const MEDALLION_DEPTH = FLOOR_DEPTH_BASE + 1;
+/** The mist lies under the floor: it only shows through void cells and past the arena's edge. */
+const MIST_DEPTH = FLOOR_DEPTH_BASE - 10;
+/** Medallion display scale: its 640x320 diamond covers 5x5 cells exactly as a 128x64 tile covers one. */
+const MEDALLION_SCALE = (5 * GROUND_PROJECTION.tileScreenWidth) / MEDALLION_TEXTURE.width;
+
+/** What the arena tells the sky scene beneath it. */
+export interface ArenaSky {
+  setTheme(theme: ArenaTheme): void;
+}
 
 /** Placeholder item colors by kind. */
 const ITEM_COLORS: Record<ItemKind, number> = { heal: 0x4caf50, power: 0x9c27b0, bomb: 0xf44336 };
@@ -37,12 +50,18 @@ const TELEGRAPH_GLOW = { swing: 0xff9800, combo: 0xff9800, slam: 0xf44336, lunge
 /** Archer aim line during the telegraph: as long as the shot's range, more opaque as the shot nears. */
 const AIM_LINE_COLOR = 0xff1744;
 
-/** Procedural floor (rebuilt on room.enter) and the two character sprites, with i-frame / attack tints. */
+/**
+ * The arena of each room (floor, medallion, props and mist, rebuilt on room.enter; the sky beneath gets the theme)
+ * and the two character sprites, with i-frame / attack tints.
+ */
 export class WorldView {
   readonly playerSprite: DirectionalSprite;
   readonly assaltanteSprite: DirectionalSprite;
   private readonly floor: FloorView<Phaser.GameObjects.Image, Phaser.Textures.DynamicTexture>;
   private readonly floorTracker: FloorTracker;
+  private readonly medallion: Phaser.GameObjects.Image;
+  private readonly mist: Phaser.GameObjects.Graphics;
+  private readonly props: ArenaPropsView;
   private readonly playerTrail = new PositionHistory();
   private readonly assaltanteTrail = new PositionHistory();
   private readonly projectileGraphics: Phaser.GameObjects.Graphics;
@@ -52,16 +71,20 @@ export class WorldView {
   private playerFlashUntil = 0;
   private enemyFlashUntil = 0;
 
-  constructor(scene: Phaser.Scene) {
-    // The floor container must exist before any other world object and before CameraRig.attach.
+  constructor(scene: Phaser.Scene, private readonly sky?: ArenaSky) {
+    // The floor container, the medallion, the mist and the prop pool must exist before CameraRig.attach.
     this.floorTracker = new FloorTracker(
       Math.ceil(ARENA_BOUNDS.width / GROUND_PROJECTION.tileWorldSize),
       Math.ceil(ARENA_BOUNDS.height / GROUND_PROJECTION.tileWorldSize),
       SKIRT_TILES,
-      FLOOR_TILESET,
+      ARENA_BOUNDS,
+      GROUND_PROJECTION.tileWorldSize,
     );
+    this.mist = scene.add.graphics().setDepth(MIST_DEPTH);
     this.floor = new FloorView<Phaser.GameObjects.Image, Phaser.Textures.DynamicTexture>(scene, ARENA_BOUNDS, GROUND_PROJECTION, FLOOR_TILE_IDS);
-    this.floor.rebuild(this.floorTracker.initial());
+    this.medallion = scene.add.image(0, 0, MEDALLION_KEY).setOrigin(0.5, 0.5).setScale(MEDALLION_SCALE).setDepth(MEDALLION_DEPTH);
+    this.props = new ArenaPropsView(scene, ARENA_BOUNDS);
+    this.applyRoom(this.floorTracker.initial());
     this.auraGraphics = scene.add.graphics().setDepth(AURA_DEPTH);
     this.projectileGraphics = scene.add.graphics();
     this.projectileGraphics.setDepth(90000);
@@ -85,13 +108,58 @@ export class WorldView {
     );
   }
 
-  /** Feeds a logged event to the floor tracker; a room change rebuilds the floor. */
+  /** Feeds a logged event to the floor tracker; a room change rebuilds the arena. */
   handleEvent(e: LoggedEvent): void {
     try {
-      const layout = this.floorTracker.apply(e);
-      if (layout) this.floor.rebuild(layout);
+      const room = this.floorTracker.apply(e);
+      if (room) this.applyRoom(room);
     } catch (err) {
       console.warn('[floor] failed to update', err);
+    }
+  }
+
+  /** Per-frame motion of the arena's props (flames, banners). Presentation only: also runs while paused. */
+  animate(now: number): void {
+    this.props.animate(now);
+  }
+
+  private applyRoom(room: ArenaRoom): void {
+    this.floor.rebuild(room.layout, room.theme);
+    const at = toScreen(room.medallion, GROUND_PROJECTION);
+    this.medallion.setPosition(at.x, at.y).setTint(room.theme.floorTint);
+    this.props.rebuild(room.props, room.theme);
+    this.drawMist(room.theme);
+    this.sky?.setTheme(room.theme);
+  }
+
+  /**
+   * Light mist under the arena: large soft ellipses along the arena's outline, heavier on the screen-bottom side
+   * (below the floor) and thin on the top side, so the sky stays visible behind the far edge.
+   */
+  private drawMist(theme: ArenaTheme): void {
+    const g = this.mist;
+    g.clear();
+    const b = ARENA_BOUNDS;
+    const reach = SKIRT_TILES * GROUND_PROJECTION.tileWorldSize;
+    const cx = b.x + b.width / 2;
+    const cy = b.y + b.height / 2;
+    const centre = toScreen({ x: cx, y: cy }, GROUND_PROJECTION);
+    const n = 28;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      // A world ellipse a little inside the skirt's outer edge, wobbling so the blobs do not line up.
+      const k = 0.78 + 0.12 * Math.sin(i * 2.7);
+      const p = toScreen(
+        { x: cx + Math.cos(a) * (b.width / 2 + reach) * k, y: cy + Math.sin(a) * (b.height / 2 + reach) * k },
+        GROUND_PROJECTION,
+      );
+      const front = p.y > centre.y;
+      const w = 520 + 160 * Math.sin(i * 1.3) ** 2;
+      const h = 190 + 60 * Math.cos(i * 1.9) ** 2;
+      for (let layer = 4; layer >= 1; layer--) {
+        g.fillStyle(theme.mistColor, front ? 0.075 : 0.035);
+        g.fillEllipse(p.x, p.y + (front ? 60 : 0), (w * layer) / 3, (h * layer) / 3);
+      }
     }
   }
 

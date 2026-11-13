@@ -94,7 +94,7 @@ export function windowsMs(): WindowsMs {
  * The suffix follows the delivered stage (e1: combat effects, sound and comfort options). Sessions without the field
  * were played on the first presentation ("v1").
  */
-export const VISUAL_VERSION = 'v2-epico-e1';
+export const VISUAL_VERSION = 'v2-epico-e4';
 
 /** What the player actually saw and heard: the presentation revision and the comfort options in force. */
 export interface VisualInfo {

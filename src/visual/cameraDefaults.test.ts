@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAMERA_FOLLOW_LERP, VOID_COLOR, worldCameraBounds } from './cameraDefaults';
+import { CAMERA_FOLLOW_LERP, VOID_ALPHA, VOID_COLOR, voidBackground, worldCameraBounds } from './cameraDefaults';
 import { GROUND_PROJECTION, toScreen } from './groundProjection';
 
 describe('worldCameraBounds', () => {
@@ -30,5 +30,12 @@ describe('camera constants', () => {
     expect(Number.isInteger(VOID_COLOR)).toBe(true);
     expect(VOID_COLOR).toBeGreaterThanOrEqual(0);
     expect(VOID_COLOR).toBeLessThanOrEqual(0xffffff);
+  });
+});
+
+describe('voidBackground', () => {
+  it('is VOID_COLOR fully transparent, so the sky scene beneath shows through void cells', () => {
+    expect(VOID_ALPHA).toBe(0);
+    expect(voidBackground()).toBe('rgba(11,14,19,0)');
   });
 });

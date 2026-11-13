@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { ARENA_BOUNDS } from '../../combat/movementDefs';
 import { GROUND_PROJECTION } from '../../visual/groundProjection';
-import { CAMERA_FOLLOW_LERP, VOID_COLOR, worldCameraBounds } from '../../visual/cameraDefaults';
+import { CAMERA_FOLLOW_LERP, voidBackground, worldCameraBounds } from '../../visual/cameraDefaults';
 import { DEFAULT_ZOOM, zoomAfterWheel } from '../../visual/cameraZoom';
 import { SKIRT_TILES } from '../../visual/floor/composeFloor';
 import { followLerp } from '../../visual/stepInterpolation';
@@ -25,7 +25,7 @@ export class CameraRig {
     const main = scene.cameras.main;
     main.setBounds(bounds.x, bounds.y, bounds.width, bounds.height);
     main.startFollow(follow, false, CAMERA_FOLLOW_LERP, CAMERA_FOLLOW_LERP);
-    main.setBackgroundColor(VOID_COLOR);
+    main.setBackgroundColor(voidBackground());
     main.setZoom(DEFAULT_ZOOM);
     scene.input.on('wheel', (_pointer: Phaser.Input.Pointer, _objects: unknown[], _dx: number, dy: number) => {
       // The player's own zoom wins: a punch in progress is dropped and the wheel starts from the zoom it began at.

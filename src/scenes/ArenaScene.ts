@@ -17,6 +17,7 @@ import { demoBossEnabled, hotkeyGates, LOCAL_ACCESS, type DevToolsAccess, type H
 import { claimStore } from './session/storeHandoff';
 import { CameraRig } from './view/cameraRig';
 import { WorldView } from './view/worldView';
+import { ARENA_SKY_KEY, type ArenaSkyScene } from './view/arenaSkyScene';
 import { FeedbackView } from './view/feedbackView';
 import { FxView } from './view/fxView';
 import { AudioDirector } from '../audio/audioDirector';
@@ -137,8 +138,13 @@ export class ArenaScene extends Phaser.Scene {
     this.gate = new RefreshGate();
     this.stepAvg = new MovingAverage(STEP_AVG_FRAMES);
 
+    // The sky renders beneath this scene (registered before it, sent to the back; LoadingScene stays on top):
+    // the world camera is transparent, so the sky shows through void cells. Stopped with this scene.
+    this.scene.launch(ARENA_SKY_KEY);
+    this.scene.sendToBack(ARENA_SKY_KEY);
+    const sky = this.scene.get(ARENA_SKY_KEY) as ArenaSkyScene;
     // Every Phaser object exists before the camera rig splits world and UI.
-    this.world = new WorldView(this);
+    this.world = new WorldView(this, sky);
     this.debugDraw = new DebugDraw(this);
     this.feedback = new FeedbackView(this, {
       shake: (px, decayMs) => this.cameraRig.shake(px, decayMs),
@@ -228,6 +234,7 @@ export class ArenaScene extends Phaser.Scene {
     this.time.addEvent({ delay: PERSIST_INTERVAL_MS, loop: true, callback: () => void session.persist() });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       alive = false;
+      this.scene.stop(ARENA_SKY_KEY);
       offAccount?.();
       offOptions();
       for (const [event, fn] of pauseKeys) keyboard.off(event, fn);
@@ -369,6 +376,8 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
+    // Flames and banners move even while paused or behind the curtain (presentation only, never the simulation).
+    this.world.animate(performance.now());
     const session = this.session;
     if (!session.ready) return;
     this.resumeGuard = false;

@@ -14,7 +14,7 @@ import type { FloorLayout } from '../../visual/floor/composeFloor';
 import type { ArenaTheme } from '../../visual/arena/arenaTheme';
 import { planFloorChunks, type FloorChunk } from '../../visual/floor/floorChunks';
 
-const FLOOR_DEPTH_BASE = -100000;
+export const FLOOR_DEPTH_BASE = -100000;
 
 /** The slice of a Phaser DynamicTexture the floor draws into. */
 export interface FloorChunkTexture {

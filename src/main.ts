@@ -3,6 +3,7 @@
 import Phaser from 'phaser';
 import { MenuScene } from './scenes/MenuScene';
 import { ArenaScene } from './scenes/ArenaScene';
+import { ArenaSkyScene } from './scenes/view/arenaSkyScene';
 import { LoadingScene } from './scenes/LoadingScene';
 import { Account, ACCOUNT_REGISTRY_KEY, browserAccountChannel } from './cloud/account';
 import type { CloudApi } from './cloud/cloudApi';
@@ -65,8 +66,9 @@ new Phaser.Game({
     width: 1280,
     height: 720,
   },
+  // ArenaSkyScene before ArenaScene, so the arena's sky renders beneath it (launched by ArenaScene, not at boot).
   // LoadingScene last: always running, drawn above the others (invisible until a curtain is asked for).
-  scene: [MenuScene, ArenaScene, LoadingScene],
+  scene: [MenuScene, ArenaSkyScene, ArenaScene, LoadingScene],
   // Scenes read the account from the registry; preBoot runs before any scene exists.
   callbacks: { preBoot: (game) => void game.registry.set(ACCOUNT_REGISTRY_KEY, account) },
 });
