@@ -311,14 +311,15 @@ export class FeedbackView {
     const player = encounter.player;
     const charging =
       player.state === 'acting' && player.currentActionDef?.actionType === 'charged' && player.attackHitbox() === null;
-    this.charge.observe(now, charging);
-    const charge = this.charge.level(now);
-    if (charge > 0) {
+    // The level follows the logic: the action's own charge window, frozen with the simulation during hit-stop.
+    this.charge.observe(now, charging, player.currentActionDef?.charge, encounter.hitStop.active);
+    const charge = this.charge.level();
+    if (this.charge.holding) {
       const c = toScreen(centre(player.position), GROUND_PROJECTION);
       const size = rangeEllipseSize(22 + 20 * charge, GROUND_PROJECTION);
-      g.fillStyle(FX_COLORS.gold, 0.5 * charge);
+      g.fillStyle(FX_COLORS.gold, 0.08 + 0.42 * charge);
       g.fillEllipse(c.x, c.y, size.width, size.height);
-      g.lineStyle(2, FX_COLORS.gold, 0.4 + 0.5 * charge);
+      g.lineStyle(2, FX_COLORS.gold, 0.3 + 0.6 * charge);
       g.strokeEllipse(c.x, c.y, size.width, size.height);
     }
     // An action was refused for lack of stamina: an empty bar over the player's head.
