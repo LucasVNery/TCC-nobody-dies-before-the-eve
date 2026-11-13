@@ -113,7 +113,7 @@ Substitui o texto de `gameplayHud.ts` no modo de jogo. O modo dev (painel `Tab`,
 
 ### 5.4 Fluxo, carregamento e telas
 
-- **Carregamento:** cena inicial com o título, uma barra dourada de progresso ligada ao `progress` do carregador e fade para o menu. Necessária porque as folhas de sprite novas pesam (§5.5).
+- **Carregamento:** cena inicial com o título, uma barra dourada de progresso ligada ao `progress` do carregador e fade para o menu. Necessária porque as folhas de sprite novas pesam (§5.5). A mesma cortina (céu, auréola, espada e anéis de runas) cobre a ida do menu à arena, o carregamento da arena e a volta ao menu; esperas dentro do menu (conta, histórico, saída) mostram um pequeno anel de runas girando.
 - **Menu:** mesmo conteúdo e mesmas opções; nova apresentação (fundo com a arena ao longe, título em capitular, itens com destaque dourado). Entra o item **Opções**.
 - **Transições:** fade de câmera entre menu e arena; clarão dourado curto e faixa `SALA n` ao trocar de sala; entre encontros da mesma sala, o inimigo entra com uma animação de chegada curta (retenção de até 600 ms).
 - **Morte:** hoje a lógica já começa a run seguinte no mesmo passo em que o jogador morre; a tela de morte é uma retenção (§4.4) entre as duas, e "jogar de novo" apenas solta a retenção. Câmera aproxima devagar, a tela dessatura, faixa `VOCÊ MORREU`, depois um resumo curto da run (encontros vencidos, sala alcançada, tempo) e duas ações: **jogar de novo** (uma tecla, imediato) e **menu**. O resumo só mostra o que o HUD já mostrava; nada do perfil.
@@ -167,7 +167,7 @@ O chefe hoje é o sprite do assaltante escalado 1,7× com tint vermelho-escuro e
 
 ### 5.8 Opções e conforto
 
-Tela **Opções** no menu. O jogo não tem pausa hoje e não ganha uma (seria tempo de reflexão no meio da luta, fora do escopo). Guardadas em `localStorage`, por navegador.
+Tela **Opções** no menu, guardadas em `localStorage`, por navegador. Pausa no Esc (decisão do autor, 2026-11-12): congela a simulação, abaixa a música e oferece Continuar ou Voltar ao menu; a run interrompida não é descartada nem esperada para envio.
 
 - Tremor de tela: desligado / reduzido / completo.
 - Flashes de tela cheia: ligado / desligado (desligado troca flash por uma marca na borda da HUD, para não perder a informação).
