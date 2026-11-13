@@ -4,6 +4,7 @@
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const clean = (ms: number): number => (Number.isFinite(ms) && ms > 0 ? ms : 0);
 
+// The boss branch is unused for now: the HUD announces the boss room until stage E5 replaces both banners.
 export function roomBannerLabel(roomIdx: number, bossRoom: boolean): string {
   return bossRoom ? 'SALA DO CHEFE' : `SALA ${roomIdx + 1}`;
 }

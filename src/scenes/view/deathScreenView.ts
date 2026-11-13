@@ -109,8 +109,14 @@ export class DeathScreenView {
 
   private clearEffect(): void {
     if (!this.effect) return;
+    // On scene shutdown the camera (and its postFX) may already be gone with the camera manager: nothing to clear.
+    const main = this.scene.cameras?.main as Phaser.Cameras.Scene2D.Camera | undefined;
+    if (!main) {
+      this.effect = null;
+      return;
+    }
     try {
-      this.scene.cameras.main.postFX.remove(this.effect as unknown as Phaser.FX.Controller);
+      main.postFX.remove(this.effect as unknown as Phaser.FX.Controller);
     } catch (err) {
       console.warn('[death] failed to clear desaturation', err);
     }

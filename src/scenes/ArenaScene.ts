@@ -291,9 +291,6 @@ export class ArenaScene extends Phaser.Scene {
       offOptions();
       for (const [event, fn] of pauseKeys) keyboard.off(event, fn);
       engine.setDucked(false);
-      // The death screen's desaturation is a postFX on the world camera and its zoom is held: both go with it.
-      this.deathView.setVisible(false);
-      this.cameraRig.releaseZoom();
       this.audio.stop();
       hotkeys.unbind();
       this.playerInput.destroy();
@@ -302,6 +299,14 @@ export class ArenaScene extends Phaser.Scene {
       this.panel.destroy();
       // The next store holder (restart or menu) waits for the final flush and the close.
       storeClaim.release(session.shutdown());
+      // Presentation last and guarded: Phaser's camera manager may already have shut down (cameras.main gone), and
+      // nothing here may skip the teardown above. The death screen's postFX and the held zoom go with the scene.
+      try {
+        this.deathView.setVisible(false);
+        this.cameraRig.releaseZoom();
+      } catch (err) {
+        console.warn('[death] failed to clear the death screen on shutdown', err);
+      }
     });
 
     const started = session.start({
@@ -572,7 +577,9 @@ export class ArenaScene extends Phaser.Scene {
     // A step of this frame may have started a hold (or the death, drawn from the next frame).
     if (flow.phase === 'encounter' || flow.phase === 'room') this.world.setArrival(arrivalState(flow.elapsedMs));
     if (flow.phase === 'room') {
-      this.roomBanner.render(roomBannerLabel(flow.roomIdx, director.inBossRoom), roomEntryState(flow.elapsedMs));
+      // The HUD announces the boss room with its own banner (until stage E5 replaces both): no second strip there.
+      if (director.inBossRoom) this.roomBanner.hide();
+      else this.roomBanner.render(roomBannerLabel(flow.roomIdx, false), roomEntryState(flow.elapsedMs));
     }
     this.cameraRig.update(delta);
     const sprite = this.world.assaltanteSprite;

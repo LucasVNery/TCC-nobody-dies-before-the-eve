@@ -25,16 +25,19 @@ export class CameraRig {
     if (this.shakeScale <= 0) return;
     const main = this.scene.cameras.main;
     if (this.zoomBase === null) {
+      // A parry punch in progress is dropped: the hold starts from the zoom the punch began at.
+      this.zoomBase = this.activePunch?.base ?? main.zoom;
       this.activePunch = null;
-      this.zoomBase = main.zoom;
     }
     main.setZoom(this.zoomBase * k);
   }
 
   releaseZoom(): void {
     if (this.zoomBase === null) return;
-    this.scene.cameras.main.setZoom(this.zoomBase);
+    const base = this.zoomBase;
     this.zoomBase = null;
+    // On scene shutdown Phaser's camera manager may already have dropped the main camera.
+    this.scene.cameras?.main?.setZoom(base);
   }
 
   /** Centres the camera on the followed container now, without gliding. */
