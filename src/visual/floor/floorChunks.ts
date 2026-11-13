@@ -4,6 +4,7 @@
 // rectangle; the displayed crops tile the floor without gaps or overlaps.
 import type { FloorLayout } from './composeFloor';
 import { floorTileGrid } from './floorTileGrid';
+import type { ArenaTheme } from '../arena/arenaTheme';
 import { toScreen, type GroundProjection } from '../groundProjection';
 
 /**
@@ -63,12 +64,13 @@ export function planFloorChunks(
   p: GroundProjection,
   texture: { width: number; height: number },
   chunkSize: number = FLOOR_CHUNK_SIZE,
+  theme?: ArenaTheme,
 ): FloorChunkPlan {
   const k = texture.width / p.tileScreenWidth; // native px per screen px
   if (!(k > 0) || texture.height / p.tileScreenHeight !== k) {
     throw new Error(`planFloorChunks: tile texture ${texture.width}x${texture.height} does not match the projection scale`);
   }
-  const { indices, tintFor } = floorTileGrid(layout, tileIds);
+  const { indices, tintFor } = floorTileGrid(layout, tileIds, theme);
   const { col0, row0 } = layout.playable;
   const T = p.tileWorldSize;
   const rows = indices.length;
@@ -115,6 +117,7 @@ export function planFloorChunks(
     const [i0, i1] = span(cell.x, cell.x + texture.width, ax, nx);
     const [j0, j1] = span(cell.y, cell.y + texture.height, ay, ny);
     const index = indices[cell.r][cell.c];
+    if (index < 0) continue; // void cell: nothing to stamp
     const tint = tintFor(cell.r, cell.c) ?? 0xffffff;
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {

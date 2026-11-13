@@ -3,6 +3,7 @@ import { planFloorChunks, FLOOR_CHUNK_SIZE, FLOOR_CHUNK_APRON, type FloorChunkPl
 import { FLOOR_TILE_IDS, FLOOR_TILE_TEXTURE } from './floorAssets';
 import { SKIRT_TILES, type FloorLayout } from './composeFloor';
 import { skirtTint } from './skirtTint';
+import { ARENA_THEMES } from '../arena/arenaTheme';
 import { GROUND_PROJECTION, toScreen } from '../groundProjection';
 
 function layout(rows: number, cols: number, skirt: number): FloorLayout {
@@ -180,5 +181,27 @@ describe('planFloorChunks', () => {
     expect(() =>
       planFloorChunks(layout(3, 3, 0), FLOOR_TILE_IDS, ORIGIN, GROUND_PROJECTION, { width: 128, height: 48 }),
     ).toThrow(/texture/);
+  });
+});
+
+describe('planFloorChunks with void and theme', () => {
+  it('stamps nothing for null cells', () => {
+    const l = layout(3, 3, 0);
+    (l.tiles as (string | null)[][])[1][1] = null;
+    (l.tiles as (string | null)[][])[0][2] = null;
+    const stamps = plan(l).chunks.flatMap((c) => c.stamps);
+    expect(stamps.length).toBe(7 * 1);
+    expect(stamps.some((s) => s.r === 1 && s.c === 1)).toBe(false);
+    expect(stamps.some((s) => s.r === 0 && s.c === 2)).toBe(false);
+    expect(stamps.every((s) => s.index >= 0)).toBe(true);
+  });
+
+  it('tints stamps with the theme colours', () => {
+    const theme = ARENA_THEMES.sandstone;
+    const l = layout(4, 4, 0);
+    const p = planFloorChunks(l, FLOOR_TILE_IDS, ORIGIN, GROUND_PROJECTION, FLOOR_TILE_TEXTURE, undefined, theme);
+    const stamps = p.chunks.flatMap((c) => c.stamps);
+    expect(stamps.find((s) => s.r === 0 && s.c === 0)!.tint).toBe(theme.edgeTint);
+    expect(stamps.find((s) => s.r === 1 && s.c === 1)!.tint).toBe(theme.floorTint);
   });
 });

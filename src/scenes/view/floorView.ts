@@ -11,6 +11,7 @@ import type { AABB } from '../../combat/types';
 import type { GroundProjection } from '../../visual/groundProjection';
 import { FLOOR_TILE_KEYS, FLOOR_TILE_TEXTURE } from '../../visual/floor/floorAssets';
 import type { FloorLayout } from '../../visual/floor/composeFloor';
+import type { ArenaTheme } from '../../visual/arena/arenaTheme';
 import { planFloorChunks, type FloorChunk } from '../../visual/floor/floorChunks';
 
 const FLOOR_DEPTH_BASE = -100000;
@@ -62,11 +63,12 @@ export class FloorView<I extends FloorChunkImage = FloorChunkImage, T extends Fl
   private readonly keys: string[];
   private chunks: { geometry: string; texture: T }[] = [];
   private lastLayout: FloorLayout | null = null;
+  private lastTheme: ArenaTheme | undefined;
   private destroyed = false;
   private readonly onRestore = (): void => {
     if (this.destroyed || !this.lastLayout) return;
     try {
-      this.rebuild(this.lastLayout);
+      this.rebuild(this.lastLayout, this.lastTheme);
     } catch (err) {
       console.warn('[floor] failed to redraw after a WebGL context restore', err);
     }
@@ -90,11 +92,12 @@ export class FloorView<I extends FloorChunkImage = FloorChunkImage, T extends Fl
     scene.renderer?.on(RESTORE_WEBGL_EVENT, this.onRestore);
   }
 
-  rebuild(layout: FloorLayout): void {
+  rebuild(layout: FloorLayout, theme?: ArenaTheme): void {
     if (this.destroyed) throw new Error('FloorView: rebuild after destroy');
     // Plan first: an unknown id throws here and leaves the current floor in place.
-    const plan = planFloorChunks(layout, this.tileIds, this.bounds, this.projection, FLOOR_TILE_TEXTURE);
+    const plan = planFloorChunks(layout, this.tileIds, this.bounds, this.projection, FLOOR_TILE_TEXTURE, undefined, theme);
     this.lastLayout = layout;
+    this.lastTheme = theme;
     const geometry = plan.chunks.map(geometryOf);
     const reuse = geometry.length === this.chunks.length && geometry.every((g, i) => g === this.chunks[i].geometry);
     if (!reuse) {
