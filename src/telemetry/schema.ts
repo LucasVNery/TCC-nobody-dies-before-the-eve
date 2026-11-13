@@ -92,12 +92,13 @@ export function windowsMs(): WindowsMs {
  * Presentation revision (rework visual épico, spec 2026-11-11 §9). Not a game rule: GAME_VERSION and CONFIG_VERSION do
  * not move with it. Feedback changes how people play, so the analysis can tell sessions before and after apart.
  * The suffix follows the latest delivered stage of spec §6, on top of everything delivered before it. e1: combat
- * effects, sound and comfort options. e4 (current): the arena of §5.6, i.e. per-room stone themes, silhouettes,
- * props, the medallion, the dusk sky and mist, the light and air layer (dust, light shafts, vignette, warmer boss
- * room) and the dark under-stroke under every telegraph contour. Sessions without the field were played on the
+ * effects, sound and comfort options. e4: the arena of §5.6, i.e. per-room stone themes, silhouettes, props, the
+ * medallion, the dusk sky and mist, the light and air layer (dust, light shafts, vignette, warmer boss room) and the
+ * dark under-stroke under every telegraph contour. "-hud" (current) adds the stage-1 effects and sound, the pause,
+ * loading and menu work, the stage-4 arena and the §5.3 player HUD. Sessions without the field were played on the
  * first presentation ("v1").
  */
-export const VISUAL_VERSION = 'v2-epico-e4';
+export const VISUAL_VERSION = 'v2-epico-e4-hud';
 
 /** What the player actually saw and heard: the presentation revision and the comfort options in force. */
 export interface VisualInfo {

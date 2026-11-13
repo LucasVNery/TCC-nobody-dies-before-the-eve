@@ -377,7 +377,7 @@ describe('session.start visual fields (rework visual, spec §9)', () => {
   it('are the only difference a visual info makes; the game version is untouched', () => {
     const plain = sessionStartPayload(ISO, true, 0.35);
     const { visual_version, visual_options, ...rest } = sessionStartPayload(ISO, true, 0.35, VISUAL);
-    expect(visual_version).toBe('v2-epico-e4');
+    expect(visual_version).toBe('v2-epico-e4-hud');
     expect(visual_options).toEqual(VISUAL.options);
     expect(rest).toEqual(plain);
     expect(rest.game_version).toBe('0.0.11');

@@ -111,6 +111,15 @@ Substitui o texto de `gameplayHud.ts` no modo de jogo. O modo dev (painel `Tab`,
 - **Ajuda (`H`):** refeita no mesmo estilo, sem sobrepor a barra do chefe (pendência antiga).
 - Iacovides et al. (2015) mostram que o efeito da HUD depende da experiência do jogador; por isso nada essencial é escondido, só reduzido.
 
+**Escolhas do construtor (HUD):**
+
+- **Nome do chefe:** "GUARDIÃO DA ARENA" (o jogo não tinha nome para o chefe).
+- **Cores:** vida vermelha `0xd23b3b` com faixa fantasma clara; estamina âmbar `0xe8b04a` com marcas nos custos de bloqueio 15 e 35; chefe vermelho escuro `0xb3261e`.
+- **Ícones de arma e item:** desenhados em código, sem arquivos de imagem.
+- **Vida do inimigo comum:** barra de 48×5 px sobre a cabeça; aparece no primeiro golpe e some 3 s depois do último.
+- **Flashes desligados:** nada pisca; a negação usa só tremor ou contorno fixo.
+- **Versão visual:** `v2-epico-e4-hud` (`VISUAL_VERSION` em `src/telemetry/schema.ts`).
+
 ### 5.4 Fluxo, carregamento e telas
 
 - **Carregamento:** cena inicial com o título, uma barra dourada de progresso ligada ao `progress` do carregador e fade para o menu. Necessária porque as folhas de sprite novas pesam (§5.5). A mesma cortina (céu, auréola, espada e anéis de runas) cobre a ida do menu à arena, o carregamento da arena e a volta ao menu; esperas dentro do menu (conta, histórico, saída) mostram um pequeno anel de runas girando.
