@@ -48,4 +48,13 @@ describe('GhostBar', () => {
     g.set(30, 5000);
     expect(g.ghost(5000)).toBe(60);
   });
+
+  it('setting the same value every frame does not cut a running ghost', () => {
+    const g = new GhostBar(100);
+    g.set(60, 1000);
+    for (let t = 1016; t < 1000 + GHOST_HOLD_MS; t += 16) g.set(60, t);
+    expect(g.ghost(1000 + GHOST_HOLD_MS - 1)).toBe(100);
+    g.set(60, 1000 + GHOST_HOLD_MS + GHOST_FALL_MS / 2);
+    expect(g.ghost(1000 + GHOST_HOLD_MS + GHOST_FALL_MS / 2)).toBeCloseTo(80);
+  });
 });

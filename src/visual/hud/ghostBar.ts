@@ -19,7 +19,8 @@ export class GhostBar {
   }
 
   set(value: number, nowMs: number): void {
-    if (value >= this.value) {
+    if (value === this.value) return;
+    if (value > this.value) {
       this.value = value;
       this.top = value;
       this.since = nowMs;
