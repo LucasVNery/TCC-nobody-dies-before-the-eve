@@ -7,38 +7,23 @@
 // rising, a serif title and a rotating line. Presentation only: it reads no game state and logs nothing.
 import Phaser from 'phaser';
 import { LoaderModel, loaderLine, type LoaderKind } from '../visual/loader/loaderModel';
+import { EpicBackdrop } from './view/epicBackdrop';
 
 export const LOADING_SCENE_KEY = 'LoadingScene';
 
-const W = 1280;
-const H = 720;
-const CX = W / 2;
+const CX = 640;
 const CY = 300;
 const SERIF = 'Georgia, "Times New Roman", serif';
 const GOLD = 0xf2c46d;
 const GOLD_LIGHT = 0xffe7a8;
-const SKY_TOP = 0x18204a;
-const SKY_MID = 0x3a3f7a;
-const HORIZON = 0xe6a35c;
-const EMBERS = 46;
-
-interface Ember {
-  x: number;
-  y: number;
-  speed: number;
-  sway: number;
-  phase: number;
-  size: number;
-}
 
 export class LoadingScene extends Phaser.Scene {
   private readonly model = new LoaderModel();
   private root!: Phaser.GameObjects.Container;
-  private sky!: Phaser.GameObjects.Graphics;
+  private backdrop!: EpicBackdrop;
   private art!: Phaser.GameObjects.Graphics;
   private title!: Phaser.GameObjects.Text;
   private line!: Phaser.GameObjects.Text;
-  private embers: Ember[] = [];
   private progress: number | null = null;
   private shownProgress = 0;
   private waiting: Array<() => void> = [];
@@ -49,8 +34,7 @@ export class LoadingScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.sky = this.add.graphics();
-    this.drawSky();
+    this.backdrop = new EpicBackdrop(this, { halo: { x: CX, y: CY } });
     this.art = this.add.graphics();
     this.title = this.add
       .text(CX, 520, 'ARENA ADAPTATIVA', { fontFamily: SERIF, fontSize: '44px', color: '#ffe7a8', fontStyle: 'bold' })
@@ -61,8 +45,7 @@ export class LoadingScene extends Phaser.Scene {
       .text(CX, 578, '', { fontFamily: SERIF, fontSize: '20px', color: '#f6ead0', fontStyle: 'italic' })
       .setOrigin(0.5)
       .setShadow(0, 2, '#1b1d3a', 6, false, true);
-    this.root = this.add.container(0, 0, [this.sky, this.art, this.title, this.line]).setVisible(false).setAlpha(0);
-    for (let i = 0; i < EMBERS; i++) this.embers.push(this.newEmber(true));
+    this.root = this.add.container(0, 0, [...this.backdrop.objects, this.art, this.title, this.line]).setVisible(false).setAlpha(0);
   }
 
   /** Brings the curtain up; resolves once it is opaque (the scene underneath can be swapped unseen). */
@@ -101,45 +84,13 @@ export class LoadingScene extends Phaser.Scene {
     const t = this.model.elapsed(now);
     this.line.setText(`${loaderLine(this.model.kind, t)}${'.'.repeat(1 + (Math.floor(t / 400) % 3))}`);
     this.title.setAlpha(0.85 + 0.15 * Math.sin(t / 700));
+    this.backdrop.update(now, delta);
     this.drawArt(t, delta);
-  }
-
-  private drawSky(): void {
-    const g = this.sky;
-    // Two bands: deep blue to violet, violet to the gold horizon.
-    g.fillGradientStyle(SKY_TOP, SKY_TOP, SKY_MID, SKY_MID, 1);
-    g.fillRect(0, 0, W, H * 0.55);
-    g.fillGradientStyle(SKY_MID, SKY_MID, HORIZON, HORIZON, 1);
-    g.fillRect(0, H * 0.55, W, H * 0.45);
-    // Far mountains, a soft silhouette against the horizon.
-    g.fillStyle(0x2a2d5c, 0.55);
-    g.beginPath();
-    g.moveTo(0, H);
-    const peaks = [0, 610, 140, 540, 300, 600, 470, 520, 640, 585, 820, 515, 980, 590, 1140, 535, 1280, 600];
-    for (let i = 0; i < peaks.length; i += 2) g.lineTo(peaks[i], peaks[i + 1]);
-    g.lineTo(W, H);
-    g.closePath();
-    g.fillPath();
   }
 
   private drawArt(t: number, delta: number): void {
     const g = this.art;
     g.clear();
-
-    // The great halo: stacked soft discs, breathing slowly.
-    const breath = 1 + 0.04 * Math.sin(t / 900);
-    for (let i = 8; i >= 1; i--) {
-      g.fillStyle(GOLD_LIGHT, 0.035);
-      g.fillCircle(CX, CY, 34 * i * breath);
-    }
-
-    // Light rays fanning out from the halo, turning very slowly.
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 + t / 9000;
-      const len = 230 + 40 * Math.sin(t / 600 + i);
-      g.lineStyle(2, GOLD_LIGHT, 0.08);
-      g.lineBetween(CX + Math.cos(a) * 120, CY + Math.sin(a) * 120, CX + Math.cos(a) * len, CY + Math.sin(a) * len);
-    }
 
     // Outer rune ring: dashed arcs turning one way.
     this.ring(g, 150, 24, 0.55, t / 2400, 3, 0.9);
@@ -152,16 +103,6 @@ export class LoadingScene extends Phaser.Scene {
 
     // The sword at the center, upright, with a glint running up the blade.
     this.sword(g, t);
-
-    // Embers rising.
-    for (const e of this.embers) {
-      e.y -= (e.speed * delta) / 1000;
-      if (e.y < -10) Object.assign(e, this.newEmber(false));
-      const x = e.x + Math.sin(t / 900 + e.phase) * e.sway;
-      const fade = Math.min(1, (H - e.y) / 120) * Math.min(1, e.y / 160);
-      g.fillStyle(e.size > 2.4 ? GOLD_LIGHT : GOLD, 0.75 * fade);
-      g.fillCircle(x, e.y, e.size);
-    }
 
     // The bar: a thin gold line, filled by the known progress, or a shimmer running across it.
     const barW = 420;
@@ -221,17 +162,6 @@ export class LoadingScene extends Phaser.Scene {
     g.fillStyle(0x6b4a2b, 1);
     g.fillRect(CX - 5, guard + 8, 10, 34);
     this.diamond(g, CX, guard + 50, 9, GOLD, 1);
-  }
-
-  private newEmber(anywhere: boolean): Ember {
-    return {
-      x: Math.random() * W,
-      y: anywhere ? Math.random() * H : H + Math.random() * 40,
-      speed: 18 + Math.random() * 40,
-      sway: 6 + Math.random() * 18,
-      phase: Math.random() * Math.PI * 2,
-      size: 1 + Math.random() * 2.2,
-    };
   }
 }
 
