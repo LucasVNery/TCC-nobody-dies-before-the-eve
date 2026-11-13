@@ -16,6 +16,7 @@ import { bindGatedHotkeys } from './input/hotkeys';
 import { demoBossEnabled, hotkeyGates, LOCAL_ACCESS, type DevToolsAccess, type HotkeyGates } from './input/debugKeys';
 import { claimStore } from './session/storeHandoff';
 import { CameraRig } from './view/cameraRig';
+import { EnemyHealthView } from './view/enemyHealthView';
 import { WorldView } from './view/worldView';
 import { ARENA_SKY_KEY, type ArenaSkyScene } from './view/arenaSkyScene';
 import { FeedbackView } from './view/feedbackView';
@@ -77,6 +78,7 @@ export class ArenaScene extends Phaser.Scene {
   /** Comfort option read every frame; kept in sync by the options store. */
   private flashes = true;
   private hud!: GameplayHud;
+  private enemyHealth!: EnemyHealthView;
   private panel!: AnalysisPanel;
   private gate!: RefreshGate;
   private stepAvg!: MovingAverage;
@@ -161,6 +163,7 @@ export class ArenaScene extends Phaser.Scene {
       staminaDenied: () => this.hud.flashStamina(),
     });
     this.fx = new FxView(this);
+    this.enemyHealth = new EnemyHealthView(this); // world object: before CameraRig.attach, not in the UI list
     this.hud = new GameplayHud(this, gates());
     this.cameraRig = new CameraRig(this);
     this.screenFx = new ScreenFxView(this);
@@ -274,6 +277,10 @@ export class ArenaScene extends Phaser.Scene {
             agg.apply(e);
             tape.push(e);
             world.handleEvent(e);
+            if (e.type === 'enemy.hurt') {
+              const d = stack.director;
+              this.enemyHealth.hit(performance.now(), `${d.runIdx}/${d.roomIdx}/${d.encIdx}`);
+            }
           } catch (err) {
             console.warn('[analysis] failed to fold an event', err);
           }
@@ -416,6 +423,12 @@ export class ArenaScene extends Phaser.Scene {
     const snap = this.playerInput.snapshot();
     this.world.sync(encounter, snap.move.dx !== 0 || snap.move.dy !== 0, this.loop.alpha);
     this.cameraRig.update(delta);
+    const sprite = this.world.assaltanteSprite;
+    this.enemyHealth.update(performance.now(), {
+      key: `${director.runIdx}/${director.roomIdx}/${director.encIdx}`,
+      hp: assaltante.hp, maxHp: assaltante.maxHp, dead: assaltante.isDead, bossRoom: director.inBossRoom,
+      x: sprite.gameObject.x, topY: sprite.topY(), depth: sprite.gameObject.depth,
+    });
     this.hud.update({
       hp: player.hp, maxHp: PLAYER_MAX_HP, enemyHp: assaltante.hp, enemyMaxHp: assaltante.maxHp,
       stamina: player.stamina.value,

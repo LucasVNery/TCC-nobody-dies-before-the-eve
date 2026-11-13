@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { EnemyBarVisibility, ENEMY_BAR_SHOW_MS } from './enemyBarVisibility';
+import { EnemyBarVisibility, ENEMY_BAR_SHOW_MS, enemyBarShown } from './enemyBarVisibility';
 
 describe('EnemyBarVisibility', () => {
   it('hidden until the first hit', () => {
@@ -24,5 +24,14 @@ describe('EnemyBarVisibility', () => {
     v.hit(1200, 'b');
     expect(v.visible(1300, 'b')).toBe(true);
     expect(v.visible(1300, 'a')).toBe(false);
+  });
+});
+
+describe('enemyBarShown', () => {
+  it('shows only for a hit, living, common enemy', () => {
+    expect(enemyBarShown({ recentlyHit: true, dead: false, bossRoom: false })).toBe(true);
+    expect(enemyBarShown({ recentlyHit: false, dead: false, bossRoom: false })).toBe(false);
+    expect(enemyBarShown({ recentlyHit: true, dead: true, bossRoom: false })).toBe(false);
+    expect(enemyBarShown({ recentlyHit: true, dead: false, bossRoom: true })).toBe(false);
   });
 });

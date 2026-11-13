@@ -15,3 +15,8 @@ export class EnemyBarVisibility {
     return this.lastKey === enemyKey && nowMs - this.lastHitMs < ENEMY_BAR_SHOW_MS;
   }
 }
+
+/** The over-head bar is for the common enemy only: hit recently, still alive, not the boss room (the boss has the bottom bar). */
+export function enemyBarShown(s: { recentlyHit: boolean; dead: boolean; bossRoom: boolean }): boolean {
+  return s.recentlyHit && !s.dead && !s.bossRoom;
+}

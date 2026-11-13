@@ -124,6 +124,11 @@ export class DirectionalSprite {
     return this.container;
   }
 
+  /** Screen y of the top edge of the drawn sprite (follows body scale). */
+  topY(): number {
+    return this.container.y + this.sprite.y - this.sprite.displayHeight / 2;
+  }
+
   syncPosition(pos: Vec2): void {
     const screenPos = toScreen(pos, this.config);
     this.container.setPosition(screenPos.x, screenPos.y);
