@@ -75,6 +75,17 @@ describe('ChargeTracker', () => {
     expect(c.level()).toBeCloseTo(0.5, 5);
   });
 
+  it('after resync (back from the pause) the paused time does not count as held time', () => {
+    const c = new ChargeTracker();
+    c.observe(0, true, HEAVY);
+    c.observe(650, true, HEAVY);
+    const before = c.level();
+    c.resync(60650); // a minute paused with Q still held
+    c.observe(60666, true, HEAVY);
+    expect(c.level()).toBeLessThan(before + 0.05);
+    expect(c.level()).toBeGreaterThan(before);
+  });
+
   it('is 0 for a charging reading without a charge window', () => {
     const c = new ChargeTracker();
     c.observe(0, true);

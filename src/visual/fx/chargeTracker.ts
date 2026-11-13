@@ -37,6 +37,14 @@ export class ChargeTracker {
     this.window = window ?? null;
   }
 
+  /**
+   * The game comes back from the pause: the time it stood paused is not held time (the logic did not charge
+   * through it), so the next observe counts from `nowMs`.
+   */
+  resync(nowMs: number): void {
+    if (this.lastMs !== null) this.lastMs = nowMs;
+  }
+
   /** The charged strike went out: the glow ends now. */
   release(): void {
     this.reset();

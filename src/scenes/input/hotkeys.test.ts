@@ -10,7 +10,7 @@ type Handlers = HotkeyHandlers;
 
 /** Just enough of the keyboard plugin: listeners by event and the set of captured key codes. */
 class FakeKeyboard {
-  readonly listeners = new Map<string, Set<() => void>>();
+  readonly listeners = new Map<string, Set<(e?: { repeat?: boolean }) => void>>();
   readonly captured = new Set<number>();
   addCapture(codes: number[]): void {
     for (const c of codes) this.captured.add(c);
@@ -18,15 +18,15 @@ class FakeKeyboard {
   removeCapture(codes: number[]): void {
     for (const c of codes) this.captured.delete(c);
   }
-  on(event: string, fn: () => void): void {
+  on(event: string, fn: (e?: { repeat?: boolean }) => void): void {
     if (!this.listeners.has(event)) this.listeners.set(event, new Set());
     this.listeners.get(event)?.add(fn);
   }
-  off(event: string, fn: () => void): void {
+  off(event: string, fn: (e?: { repeat?: boolean }) => void): void {
     this.listeners.get(event)?.delete(fn);
   }
-  press(key: string): void {
-    for (const fn of [...(this.listeners.get(`keydown-${key}`) ?? [])]) fn();
+  press(key: string, repeat = false): void {
+    for (const fn of [...(this.listeners.get(`keydown-${key}`) ?? [])]) fn({ repeat });
   }
   bound(): string[] {
     return [...this.listeners].filter(([, s]) => s.size > 0).map(([e]) => e.replace('keydown-', '')).sort();
@@ -57,6 +57,16 @@ const ALL_KEYS = ['F2', 'F3', 'F4', 'F6', 'F8', 'F9', 'TAB', 'H', 'ESC'];
 const DEV_CODES = [KEY_CODES.F2, KEY_CODES.F3, KEY_CODES.F4, KEY_CODES.F6, KEY_CODES.F8, KEY_CODES.F9, KEY_CODES.TAB];
 
 describe('bindHotkeys', () => {
+  it('a held Esc (key auto-repeat) toggles the pause once, not on every repeat', () => {
+    const kb = new FakeKeyboard();
+    const h = handlers();
+    bindHotkeys(kb.plugin, h, { toolKeys: false, debugKeys: false });
+    kb.press('ESC');
+    kb.press('ESC', true);
+    kb.press('ESC', true);
+    expect(h.calls).toEqual(['pause']);
+  });
+
   it('with the development keys off binds only H and Esc and captures only Esc', () => {
     const kb = new FakeKeyboard();
     const h = handlers();

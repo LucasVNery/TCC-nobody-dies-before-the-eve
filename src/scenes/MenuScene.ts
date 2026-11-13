@@ -151,7 +151,8 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5);
     this.statusText = this.add.text(640, L.statusY, '', { fontFamily: SERIF, fontSize: '16px', color: '#cfe3ff' }).setOrigin(0.5);
     this.noticeText = this.add
-      .text(640, L.noticeY, '', { fontFamily: SERIF, fontSize: '17px', color: '#c8f0c0', align: 'center' })
+      // A dusk-blue plate behind the line, so it stays readable over the far arena.
+      .text(640, L.noticeY, '', { fontFamily: SERIF, fontSize: '17px', color: '#c8f0c0', align: 'center', backgroundColor: 'rgba(20, 26, 60, 0.82)', padding: { x: 14, y: 6 } })
       .setOrigin(0.5)
       .setShadow(0, 1, '#1b1d3a', 4, false, true);
     const hint = this.add.text(640, L.hintY, '↑ ↓ e Enter, ou o mouse', { fontFamily: SERIF, fontSize: '15px', color: '#f6ead0' }).setOrigin(0.5).setAlpha(0.8);
@@ -179,7 +180,9 @@ export class MenuScene extends Phaser.Scene {
     keyboard.on('keydown-DOWN', () => (this.screen === 'options' ? this.moveOption(1) : this.move(1)));
     keyboard.on('keydown-LEFT', () => this.adjustOption(-1));
     keyboard.on('keydown-RIGHT', () => this.adjustOption(1));
-    keyboard.on('keydown-ENTER', () => {
+    keyboard.on('keydown-ENTER', (e?: KeyboardEvent) => {
+      // A held Enter repeats (e.g. still held from the arena's pause): only a fresh press activates.
+      if (e?.repeat) return;
       if (this.screen === 'main' && !this.clerkHolding) this.activate(this.items[this.selected].id);
     });
     keyboard.on('keydown-ESC', () => {
@@ -423,7 +426,8 @@ export class MenuScene extends Phaser.Scene {
 
   private setNotice(text: string, error = false): void {
     if (!this.alive) return;
-    this.noticeText.setText(text).setColor(error ? '#ff8a80' : '#a5d6a7');
+    // Hidden while empty: its backing plate would otherwise show as a bare box.
+    this.noticeText.setText(text).setColor(error ? '#ff8a80' : '#c8f0c0').setVisible(text !== '' && this.screen === 'main');
   }
 
   // --- account panels ------------------------------------------------------
@@ -639,6 +643,7 @@ export class MenuScene extends Phaser.Scene {
   private showScreen(screen: Screen): void {
     this.screen = screen;
     for (const o of this.mainObjects) o.setVisible(screen === 'main');
+    this.noticeText.setVisible(screen === 'main' && this.noticeText.text !== '');
     for (const { rect, label } of this.buttons) {
       rect.setVisible(screen === 'main');
       label.setVisible(screen === 'main');

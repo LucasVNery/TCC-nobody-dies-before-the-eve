@@ -51,6 +51,14 @@ export class LoaderModel {
     return Math.max(0, fadeIn * (1 - (nowMs - this.fadeOutAt) / FADE_OUT_MS));
   }
 
+  /**
+   * The game underneath must stay frozen: from the cover until the fade-out starts. Whatever runs while the curtain
+   * stands would be play the player cannot see (spec rework-visual-epico §4.4).
+   */
+  holding(nowMs: number): boolean {
+    return this.coverAt !== null && (this.fadeOutAt === null || nowMs < this.fadeOutAt);
+  }
+
   /** Fully opaque: the scene underneath can be swapped without being seen. */
   covered(nowMs: number): boolean {
     return this.coverAt !== null && this.fadeOutAt === null && nowMs - this.coverAt >= FADE_IN_MS;

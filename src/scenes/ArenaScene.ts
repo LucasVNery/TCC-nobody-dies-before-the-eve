@@ -184,7 +184,7 @@ export class ArenaScene extends Phaser.Scene {
     // Claimed only past the throw above, so a failed create() can never leave the claim held forever.
     // Waits for whoever held the store before (a restarted ArenaScene or the menu's Análise) to close it.
     const storeClaim = claimStore(this.registry);
-    this.playerInput = new PlayerInput(this, () => (session.ready && !this.pause.open && !this.resumeGuard ? this.intents() : null));
+    this.playerInput = new PlayerInput(this, () => (session.ready && !this.frozen() ? this.intents() : null));
     this.panel = new AnalysisPanel(document.body);
     const hotkeys = bindGatedHotkeys(keyboard, {
       resetProfile: () => { if (session.ready) session.resetProfile(); },
@@ -202,12 +202,15 @@ export class ArenaScene extends Phaser.Scene {
       pause: () => this.togglePause(),
     }, gates);
     // The pause menu's own keys (arrows and W/S choose, Enter confirms); inert while it is closed.
-    const pauseKeys: [string, () => void][] = [
+    const pauseKeys: [string, (e?: KeyboardEvent) => void][] = [
       ['keydown-UP', () => this.movePause(-1)],
       ['keydown-W', () => this.movePause(-1)],
       ['keydown-DOWN', () => this.movePause(1)],
       ['keydown-S', () => this.movePause(1)],
-      ['keydown-ENTER', () => this.choosePause()],
+      // A held Enter repeats: only the first press confirms (a repeat must not reach the next screen).
+      ['keydown-ENTER', (e?: KeyboardEvent) => {
+        if (!e?.repeat) this.choosePause();
+      }],
     ];
     for (const [event, fn] of pauseKeys) keyboard.on(event, fn);
     // The account can change under a running Arena (a lost session; a sign-in in another tab): the
@@ -296,9 +299,14 @@ export class ArenaScene extends Phaser.Scene {
     });
   }
 
+  /** Nothing reaches or advances the run: paused, just resumed this input pass, or behind the loading curtain. */
+  private frozen(): boolean {
+    return this.pause.open || this.resumeGuard || loadingCurtain(this).holding();
+  }
+
   /** Esc: opens or closes the pause (only once the run is playable, and never while leaving). */
   private togglePause(): void {
-    if (!this.session.ready || this.leaving) return;
+    if (!this.session.ready || this.leaving || loadingCurtain(this).holding()) return;
     this.pause.toggle();
     this.applyPause();
   }
@@ -330,6 +338,7 @@ export class ArenaScene extends Phaser.Scene {
     else {
       this.resumeGuard = true;
       this.playerInput.syncHeld(this.intents());
+      this.feedback.resume(performance.now());
     }
     this.onPauseChange(open);
   }
@@ -365,6 +374,8 @@ export class ArenaScene extends Phaser.Scene {
     this.resumeGuard = false;
     // Paused (or leaving from the pause): nothing advances and nothing moves; the panel is drawn over the last frame.
     if (this.pause.open) return;
+    // Behind the curtain (entering the arena) the run waits: no step, no input, until the curtain starts to lift.
+    if (loadingCurtain(this).holding()) return;
     const { encounter, director, accumulator } = session.stack;
     const { player, assaltante } = encounter;
 

@@ -74,6 +74,11 @@ export class LoadingScene extends Phaser.Scene {
     this.model.release(performance.now());
   }
 
+  /** True while the scene underneath must not advance (curtain up, not fading out yet). */
+  holding(): boolean {
+    return this.model.holding(performance.now());
+  }
+
   /** 0..1 when the loading has a known progress; null for an open-ended wait (the bar shimmers instead). */
   setProgress(p: number | null): void {
     this.progress = p === null ? null : Math.min(1, Math.max(0, p));

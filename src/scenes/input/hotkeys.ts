@@ -48,11 +48,14 @@ export function bindHotkeys(
         ['keydown-F6', () => h.forceBarrage()],
       ]
     : [];
-  const bindings: [string, () => void][] = [
+  const bindings: [string, (e?: KeyboardEvent) => void][] = [
     ...debugBindings,
     ...toolBindings,
     ['keydown-H', () => h.toggleHelp()],
-    ['keydown-ESC', () => h.pause()],
+    // A held Esc repeats keydown: only the first press toggles the pause.
+    ['keydown-ESC', (e?: KeyboardEvent) => {
+      if (!e?.repeat) h.pause();
+    }],
   ];
   for (const [event, fn] of bindings) keyboard.on(event, fn);
   return () => {

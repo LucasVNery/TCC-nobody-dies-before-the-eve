@@ -49,6 +49,16 @@ describe('LoaderModel', () => {
     expect(m.kind).toBe('leave');
   });
 
+  it('holds the game underneath from the cover until the fade-out starts', () => {
+    const m = new LoaderModel();
+    expect(m.holding(0)).toBe(false);
+    m.cover(0, 'enter');
+    expect(m.holding(100)).toBe(true);
+    m.release(200); // ready early: the curtain still stands until MIN_VISIBLE_MS
+    expect(m.holding(MIN_VISIBLE_MS - 1)).toBe(true);
+    expect(m.holding(MIN_VISIBLE_MS)).toBe(false);
+  });
+
   it('release without a cover, or twice, is harmless', () => {
     const m = new LoaderModel();
     m.release(0);

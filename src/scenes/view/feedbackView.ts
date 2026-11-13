@@ -183,6 +183,11 @@ export class FeedbackView {
   }
 
   /** Once per frame, after the simulation advanced. */
+  /** Back from the pause: the paused wall time is not charge time (see ChargeTracker.resync). */
+  resume(nowMs: number): void {
+    this.charge.resync(nowMs);
+  }
+
   update(encounter: Encounter<ProfileSink>): void {
     this.encounter = encounter;
     const now = performance.now();
