@@ -125,7 +125,9 @@ Substitui o texto de `gameplayHud.ts` no modo de jogo. O modo dev (painel `Tab`,
 - **Carregamento:** cena inicial com o título, uma barra dourada de progresso ligada ao `progress` do carregador e fade para o menu. Necessária porque as folhas de sprite novas pesam (§5.5). A mesma cortina (céu, auréola, espada e anéis de runas) cobre a ida do menu à arena, o carregamento da arena e a volta ao menu; esperas dentro do menu (conta, histórico, saída) mostram um pequeno anel de runas girando.
 - **Menu:** mesmo conteúdo e mesmas opções; nova apresentação (fundo com a arena ao longe, título em capitular, itens com destaque dourado). Entra o item **Opções**.
 - **Transições:** fade de câmera entre menu e arena; clarão dourado curto e faixa `SALA n` ao trocar de sala; entre encontros da mesma sala, o inimigo entra com uma animação de chegada curta (retenção de até 600 ms).
+- *Feito (transições):* a animação de chegada cobre todo início de encontro e a faixa de sala toda entrada em sala, inclusive a do chefe, que mostra `SALA DO CHEFE` até a E5 trocá-la.
 - **Morte:** hoje a lógica já começa a run seguinte no mesmo passo em que o jogador morre; a tela de morte é uma retenção (§4.4) entre as duas, e "jogar de novo" apenas solta a retenção. Câmera aproxima devagar, a tela dessatura, faixa `VOCÊ MORREU`, depois um resumo curto da run (encontros vencidos, sala alcançada, tempo) e duas ações: **jogar de novo** (uma tecla, imediato) e **menu**. O resumo só mostra o que o HUD já mostrava; nada do perfil.
+- *Feito (morte):* a retenção da morte guarda o último quadro, porque a lógica já recomeçou a run no mesmo passo da morte; a sala da run seguinte só é aplicada quando o jogador confirma, com Enter ou o mouse. Os primeiros 0,9 s não aceitam nada.
 - **Vitória:** ver §5.7.
 - **Como jogar:** mesma informação, com os ícones e as cores da nova HUD.
 
@@ -183,6 +185,7 @@ O chefe hoje é o sprite do assaltante escalado 1,7× com tint vermelho-escuro e
 - **Adaptação visível:** quando o chefe adapta (`boss.adapt`) ou aplica um contragolpe (`boss.counter`), um pulso curto na aura. Não diz o quê, só que ele "leu" o jogador, coerente com o texto do "Como jogar".
 - **Fases de vida:** aos 50% e aos 25% a aura intensifica e a música ganha uma camada. Só aparência: o comportamento continua sendo o que a lógica já decide.
 - **Morte:** no golpe final, o hitstop da lógica acontece como hoje; depois que `run.end` chega, entra a retenção: câmera lenta do chefe caindo, explosão de luz dourada, silêncio de meio segundo, faixa `CHEFE ABATIDO`, e então o resumo de vitória.
+- *Feito (morte):* a retenção da morte guarda o último quadro, porque a lógica já recomeçou a run no mesmo passo da morte; a sala da run seguinte só é aplicada quando o jogador confirma, com Enter ou o mouse. Os primeiros 0,9 s não aceitam nada.
 
 ### 5.8 Opções e conforto
 
@@ -208,8 +211,8 @@ A ordem foi aprovada pelo autor em 2026-11-11. Na prática a arena veio antes do
 
 **Status em 2026-11-13** (tudo em `master`, publicado na Vercel; planos em `docs/superpowers/plans/`):
 
-- **Feito:** efeitos e som (E1; o autor aprovou o som); pausa com Esc, cortina de carregamento e menu épico (partes de §5.4); arena (E4); HUD do jogador (§5.3, aprovada pelo autor).
-- **Falta:** o resto do fluxo (§5.4: tela de morte, faixa `SALA n`, clarão ao trocar de sala, chegada do inimigo, fade menu/arena), personagens e animações (E3), chefe (E5).
+- **Feito:** efeitos e som (E1; o autor aprovou o som); pausa com Esc, cortina de carregamento e menu épico (partes de §5.4); arena (E4); HUD do jogador (§5.3, aprovada pelo autor); transições do fluxo (§5.4: tela de morte, faixa `SALA n` com clarão dourado, chegada do inimigo entre encontros), em retenções de apresentação; o fade entre menu e arena é a própria cortina de carregamento.
+- **Falta:** vitória e entrada do chefe (§5.7, E5), personagens e animações (E3).
 - **Pendências menores da HUD, aceitas pelo autor:** barra do inimigo pequena na tela; painel de ajuda que pode cobrir o aviso; temporizadores da HUD seguem o relógio real durante a pausa; sem teste unitário para a conta dos flashes desligados.
 
 ## 7. Testes e verificação
@@ -229,7 +232,7 @@ A ordem foi aprovada pelo autor em 2026-11-11. Na prática a arena veio antes do
 
 Feedback muda comportamento (Kao 2020; Juul e Begy 2016), então sessões de antes e de depois do rework não são diretamente comparáveis.
 
-- `session.start` ganha o campo `visual_version` (texto). Valor inicial `'v2-epico-e1'`; o sufixo sobe a cada etapa entregue. *Feito:* hoje é `'v2-epico-e4-hud'` (`VISUAL_VERSION` em `src/telemetry/schema.ts`, com a história de cada valor). Sessões antigas não têm o campo; a análise as lê como "v1".
+- `session.start` ganha o campo `visual_version` (texto). Valor inicial `'v2-epico-e1'`; o sufixo sobe a cada etapa entregue. *Feito:* hoje é `'v2-epico-e4-hud-fluxo'` (`VISUAL_VERSION` em `src/telemetry/schema.ts`, com a história de cada valor). Sessões antigas não têm o campo; a análise as lê como "v1".
 - *Feito:* é um campo a mais, sem mudar `SCHEMA_VERSION`, `GAME_VERSION` (0.0.11) nem `CONFIG_VERSION`: as regras do jogo são as mesmas, e os dados continuam alimentando perfil, hábitos e preditor pelo conjunto de versões aceitas.
 - *Feito:* as opções de conforto em uso (tremor, flashes, som ligado ou não) entram no mesmo evento, como `visual_options`, porque também são condição de exibição.
 - *Decisão a confirmar pelo autor, ainda aberta:* se, na análise futura, os dados de "v1" e "v2" serão tratados juntos ou separados. Este design só garante que dá para separar; nada na análise lê o campo ainda.

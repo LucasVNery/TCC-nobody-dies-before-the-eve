@@ -94,11 +94,12 @@ export function windowsMs(): WindowsMs {
  * The suffix follows the latest delivered stage of spec §6, on top of everything delivered before it. e1: combat
  * effects, sound and comfort options. e4: the arena of §5.6, i.e. per-room stone themes, silhouettes, props, the
  * medallion, the dusk sky and mist, the light and air layer (dust, light shafts, vignette, warmer boss room) and the
- * dark under-stroke under every telegraph contour. "-hud" (current) adds the stage-1 effects and sound, the pause,
- * loading and menu work, the stage-4 arena and the §5.3 player HUD. Sessions without the field were played on the
+ * dark under-stroke under every telegraph contour. "-hud" adds the stage-1 effects and sound, the pause,
+ * loading and menu work, the stage-4 arena and the §5.3 player HUD. "-fluxo" (current) adds the §5.4 transitions: the
+ * death screen, the room banner with its gold flash, and the enemy arrival between encounters. Sessions without the field were played on the
  * first presentation ("v1").
  */
-export const VISUAL_VERSION = 'v2-epico-e4-hud';
+export const VISUAL_VERSION = 'v2-epico-e4-hud-fluxo';
 
 /** What the player actually saw and heard: the presentation revision and the comfort options in force. */
 export interface VisualInfo {
