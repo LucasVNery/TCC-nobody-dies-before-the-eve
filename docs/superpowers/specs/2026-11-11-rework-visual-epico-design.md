@@ -185,7 +185,6 @@ O chefe hoje é o sprite do assaltante escalado 1,7× com tint vermelho-escuro e
 - **Adaptação visível:** quando o chefe adapta (`boss.adapt`) ou aplica um contragolpe (`boss.counter`), um pulso curto na aura. Não diz o quê, só que ele "leu" o jogador, coerente com o texto do "Como jogar".
 - **Fases de vida:** aos 50% e aos 25% a aura intensifica e a música ganha uma camada. Só aparência: o comportamento continua sendo o que a lógica já decide.
 - **Morte:** no golpe final, o hitstop da lógica acontece como hoje; depois que `run.end` chega, entra a retenção: câmera lenta do chefe caindo, explosão de luz dourada, silêncio de meio segundo, faixa `CHEFE ABATIDO`, e então o resumo de vitória.
-- *Feito (morte):* a retenção da morte guarda o último quadro, porque a lógica já recomeçou a run no mesmo passo da morte; a sala da run seguinte só é aplicada quando o jogador confirma, com Enter ou o mouse. Os primeiros 0,9 s não aceitam nada.
 
 ### 5.8 Opções e conforto
 
