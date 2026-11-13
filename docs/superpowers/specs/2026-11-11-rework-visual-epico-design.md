@@ -117,7 +117,7 @@ Substitui o texto de `gameplayHud.ts` no modo de jogo. O modo dev (painel `Tab`,
 - **Cores:** vida vermelha `0xd23b3b` com faixa fantasma clara; estamina âmbar `0xe8b04a` com marcas nos custos de bloqueio 15 e 35; chefe vermelho escuro `0xb3261e`.
 - **Ícones de arma e item:** desenhados em código, sem arquivos de imagem.
 - **Vida do inimigo comum:** barra de 48×5 px sobre a cabeça; aparece no primeiro golpe e some 3 s depois do último.
-- **Flashes desligados:** nada pisca; a negação usa só tremor ou contorno fixo.
+- **Flashes desligados:** nada pisca na HUD (o piscar do personagem ao ser atingido não segue esta opção); a negação usa só tremor ou contorno fixo.
 - **Versão visual:** `v2-epico-e4-hud` (`VISUAL_VERSION` em `src/telemetry/schema.ts`).
 
 ### 5.4 Fluxo, carregamento e telas

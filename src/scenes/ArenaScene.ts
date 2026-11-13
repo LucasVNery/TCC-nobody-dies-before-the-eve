@@ -277,12 +277,17 @@ export class ArenaScene extends Phaser.Scene {
             agg.apply(e);
             tape.push(e);
             world.handleEvent(e);
+          } catch (err) {
+            console.warn('[analysis] failed to fold an event', err);
+          }
+          // Its own guard: a failure in the analysis above must not keep the enemy's bar from showing.
+          try {
             if (e.type === 'enemy.hurt') {
               const d = stack.director;
               this.enemyHealth.hit(performance.now(), `${d.runIdx}/${d.roomIdx}/${d.encIdx}`);
             }
           } catch (err) {
-            console.warn('[analysis] failed to fold an event', err);
+            console.warn('[hud] failed to show the enemy bar', err);
           }
           // Separate guard: a failure above must not skip the effects, nor the reverse.
           try {
