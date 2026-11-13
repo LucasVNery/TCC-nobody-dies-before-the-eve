@@ -177,7 +177,7 @@ Pipeline já existente: `tools/blender/render_character.py`, Blender 5.2 instala
 O chefe hoje é o sprite do assaltante escalado 1,7× com tint vermelho-escuro e uma elipse pulsante. Passa a ter identidade própria, só na aparência.
 
 - **Aparência:** modelo Barbarian renderizado em célula maior (para não borrar no 1,7×), com `axe_2handed`, `shield_spikes` e detalhes dourados; usa os clipes do `Rig_Medium` (ou `Rig_Large` se o resultado ficar melhor, *escolha do construtor*). A hitbox, o alcance e a escala lógica não mudam.
-- **Nome:** o chefe ganha um nome para a faixa e a barra. *Proposta do construtor: "Guardião das Ruínas"; o autor pode trocar.*
+- **Nome:** o chefe ganha um nome para a faixa e a barra. *Decidido pelo autor (2026-11-13): "Guardião da Arena".*
 - **Entrada (retenção de até 3 s, pulável):** a música da arena some; a câmera se afasta do jogador e vai até o chefe; ele faz uma pose de desafio; a faixa com o nome entra; a barra de vida se preenche da esquerda para a direita; a música do chefe começa; a câmera volta.
 - **Presença na luta:** aura dourado-avermelhada no chão (substitui a elipse), brilho na arma durante os telegraphs, rastro de golpe maior, tremor mais forte nos golpes dele, poeira no slam, e a barragem com um efeito próprio por golpe.
 - **Adaptação visível:** quando o chefe adapta (`boss.adapt`) ou aplica um contragolpe (`boss.counter`), um pulso curto na aura. Não diz o quê, só que ele "leu" o jogador, coerente com o texto do "Como jogar".
@@ -204,13 +204,19 @@ Cada etapa termina jogável, com os testes verdes, e pode ser avaliada pelo auto
 4. **Arena** (§5.6).
 5. **Chefe** (§5.7): por último, porque usa tudo o que veio antes.
 
-A ordem foi aprovada pelo autor em 2026-11-11.
+A ordem foi aprovada pelo autor em 2026-11-11. Na prática a arena veio antes do fluxo.
+
+**Status em 2026-11-13** (tudo em `master`, publicado na Vercel; planos em `docs/superpowers/plans/`):
+
+- **Feito:** efeitos e som (E1; o autor aprovou o som); pausa com Esc, cortina de carregamento e menu épico (partes de §5.4); arena (E4); HUD do jogador (§5.3, aprovada pelo autor).
+- **Falta:** o resto do fluxo (§5.4: tela de morte, faixa `SALA n`, clarão ao trocar de sala, chegada do inimigo, fade menu/arena), personagens e animações (E3), chefe (E5).
+- **Pendências menores da HUD, aceitas pelo autor:** barra do inimigo pequena na tela; painel de ajuda que pode cobrir o aviso; temporizadores da HUD seguem o relógio real durante a pausa; sem teste unitário para a conta dos flashes desligados.
 
 ## 7. Testes e verificação
 
-- Os 2025 testes atuais continuam verdes e sem alteração de expectativa de regra de jogo.
+- Os testes continuam verdes (2233 em 2026-11-13; eram 2025 no início) e sem alteração de expectativa de regra de jogo.
 - Módulos puros novos têm teste: mapa estado → ação e progresso → quadro; escolha de tema e de planta por semente (determinismo, e nenhum adereço dentro de `ARENA_BOUNDS`); modelo da HUD (barra fantasma, marcadores); tabela evento → som/efeito (todo evento da tabela de §5.1 tem entrada); opções (padrões, `prefers-reduced-motion`, persistência).
-- Um teste de guarda: um log gerado com a mesma semente antes e depois do rework é idêntico, exceto pelo campo de §9. Isso prova que a apresentação não vazou para a simulação.
+- Um teste de guarda: um log gerado com a mesma semente antes e depois do rework é idêntico, exceto pelo campo de §9. Isso prova que a apresentação não vazou para a simulação. *Situação:* só o payload do `session.start` tem teste de guarda. A garantia sobre o resto vem de nenhum arquivo de simulação (`combat`, `boss`, `enemy`, `game`, `ai`, `opportunity`, `predictor`, `profile`, `experiments`, `cloud`, `core`) ter mudado desde o início do rework (conferido com `git diff`, 2026-11-13).
 - O que só se vê no navegador (aparência, som, fluidez) é verificado jogando, com capturas de tela registradas no plano de cada etapa. Quem aprova a aparência é o autor.
 
 ## 8. Fora de escopo que fica anotado
@@ -223,10 +229,10 @@ A ordem foi aprovada pelo autor em 2026-11-11.
 
 Feedback muda comportamento (Kao 2020; Juul e Begy 2016), então sessões de antes e de depois do rework não são diretamente comparáveis.
 
-- `session.start` ganha o campo `visual_version` (texto). Valor inicial `'v2-epico-e1'`, e o sufixo sobe a cada etapa entregue (`e2` … `e5`). Sessões antigas não têm o campo; a análise as lê como "v1".
-- É um campo a mais, sem mudar `SCHEMA_VERSION`, `GAME_VERSION` (0.0.11) nem `CONFIG_VERSION`: as regras do jogo são as mesmas, e os dados continuam alimentando perfil, hábitos e preditor pelo conjunto de versões aceitas.
-- As opções de conforto em uso (tremor, flashes, som ligado ou não) entram no mesmo evento, como `visual_options`, porque também são condição de exibição.
-- *Decisão a confirmar pelo autor:* se, na análise futura, os dados de "v1" e "v2" serão tratados juntos ou separados. Este design só garante que dá para separar.
+- `session.start` ganha o campo `visual_version` (texto). Valor inicial `'v2-epico-e1'`; o sufixo sobe a cada etapa entregue. *Feito:* hoje é `'v2-epico-e4-hud'` (`VISUAL_VERSION` em `src/telemetry/schema.ts`, com a história de cada valor). Sessões antigas não têm o campo; a análise as lê como "v1".
+- *Feito:* é um campo a mais, sem mudar `SCHEMA_VERSION`, `GAME_VERSION` (0.0.11) nem `CONFIG_VERSION`: as regras do jogo são as mesmas, e os dados continuam alimentando perfil, hábitos e preditor pelo conjunto de versões aceitas.
+- *Feito:* as opções de conforto em uso (tremor, flashes, som ligado ou não) entram no mesmo evento, como `visual_options`, porque também são condição de exibição.
+- *Decisão a confirmar pelo autor, ainda aberta:* se, na análise futura, os dados de "v1" e "v2" serão tratados juntos ou separados. Este design só garante que dá para separar; nada na análise lê o campo ainda.
 
 ## 10. Decisões do autor registradas (2026-11-11)
 
@@ -242,7 +248,7 @@ Feedback muda comportamento (Kao 2020; Juul e Begy 2016), então sessões de ant
 - Fonte Cinzel, se o download for autorizado (§3).
 - Arqueiro com o modelo Ranger (§5.5).
 - Arma pesada do jogador e arma do chefe entre os adereços KayKit disponíveis (§5.5, §5.7).
-- Nome do chefe "Guardião das Ruínas" (§5.7).
+- Nome do chefe: "Guardião da Arena", confirmado pelo autor em 2026-11-13 (§5.7).
 - Quatro temas de pedra e três a quatro plantas de silhueta (§5.6).
 - Durações máximas das retenções (§4.4).
 - Campo `visual_version` e `visual_options` no `session.start` (§9).
