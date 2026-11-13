@@ -258,10 +258,11 @@ export class ArenaScene extends Phaser.Scene {
     // The pause menu's and the death screen's own keys (arrows and W/S choose, Enter confirms); inert while neither
     // is shown (the pause never opens over the death screen).
     const pauseKeys: [string, (e?: KeyboardEvent) => void][] = [
-      ['keydown-UP', () => this.moveMenu(-1)],
-      ['keydown-W', () => this.moveMenu(-1)],
-      ['keydown-DOWN', () => this.moveMenu(1)],
-      ['keydown-S', () => this.moveMenu(1)],
+      // A held key repeats (W/S are also movement keys, often still held at death): only the first press moves.
+      ['keydown-UP', (e?: KeyboardEvent) => { if (!e?.repeat) this.moveMenu(-1); }],
+      ['keydown-W', (e?: KeyboardEvent) => { if (!e?.repeat) this.moveMenu(-1); }],
+      ['keydown-DOWN', (e?: KeyboardEvent) => { if (!e?.repeat) this.moveMenu(1); }],
+      ['keydown-S', (e?: KeyboardEvent) => { if (!e?.repeat) this.moveMenu(1); }],
       // A held Enter repeats: only the first press confirms (a repeat must not reach the next screen).
       ['keydown-ENTER', (e?: KeyboardEvent) => {
         if (e?.repeat) return;
