@@ -46,6 +46,14 @@ It prints the list of files written: `floor_base` (plain slab, light chamfer), `
 - **Seams:** the outer `JOINT` strip of every tile is the same flat mortar, so all five tiles have matching diagonal edges and the joint between two slabs is that strip seen from both sides. The tests composite a 6×6 lattice over magenta in the game's painter's order (no magenta inside any interior cell's diamond, 2 px inset) and keep the opaque-pixel luminance difference along the shared diagonals (upper-right of one tile vs lower-left of another, and upper-left vs lower-right, for every pair of ids) ≤ 25.
 - **Adjusting the palette:** colours are linear-RGB albedos in the `Palette` block at the top of the script (relief, chamfer, groove, corner cut, crack and light constants sit next to it). Keep them cold and desaturated (no saturated red/orange: warm colours are reserved for telegraphs). After a change, re-render and run `npx vitest run src/visual/floor/floorAssets.test.ts`: over the opaque pixels, mean luminance (Rec. 709) of each tile must stay within 40–140, the spread between tile means ≤ 30 and at most 5% of pixels above 200 (2026-10-19 render: means 75.8–91.5, no pixel above 200).
 
+## Arena tiles and medallion (2026-11-13)
+
+`render_floor_tiles.py` now renders nine 128x64 tiles and one medallion. The stone was re-rendered **light and neutral** (flatter lighting, sun 1.2 / ambient 0.74): the game tints every tile multiplicatively per room theme and a multiplicative tint can only darken, so the albedo has to start light. This supersedes the cold, dark palette and the 40-140 luminance band in the "Floor tiles" section above (the seam threshold along shared edges is now 40, not 25).
+
+- New tiles: `floor_cracked` (wide, deep cracks), `floor_slab` (one big flagstone, wider chamfer, faint veining), `floor_carved` (carved ornament), `floor_moss` (moss patches on the mortar; their luminance stays close to the mortar's so the seams still match). `floor_moss` and `floor_carved` are placed by the composer (`ARENA_EXTRA_TILE_IDS`), not by tileset weights.
+- `medallion.png`: 640x320 RGBA, the same camera scaled x5 (ortho_scale = 5 * sqrt(2)), covering 5x5 cells; a disc with concentric rings and a 12-point gold star, transparent outside the disc. The game puts it over the centre cell of a 5x5 block of `floor_slab` and tints it with the theme's floor tint.
+- Same command as above; it writes all ten files to `public/assets/tiles/floor`.
+
 ## Direction-row convention (calibrated 2026-09-07, wrong three times, root-caused 2026-09-13)
 
 **`image_row_from_top(render_direction) == render_direction`, directly — no flip.** Row index `d` (0-7, top of the sheet = row 0 = render direction 0) corresponds to a Blender-world camera azimuth of `d * 45°`, camera orbiting counter-clockwise (viewed from above) starting from world +X.

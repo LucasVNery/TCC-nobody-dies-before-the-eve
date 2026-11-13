@@ -153,6 +153,14 @@ Pipeline já existente: `tools/blender/render_character.py`, Blender 5.2 instala
 - **Luz e ar:** partículas de poeira dourada flutuando devagar, feixes de luz diagonais muito sutis, vinheta leve. A sala do chefe tem luz mais quente e mais contraste.
 - **Limite da área jogável:** uma linha de borda discreta no chão marca até onde se anda, para a silhueta nova não enganar o jogador.
 
+**Escolhas do construtor (etapa 4):**
+
+- **Adereços desenhados em código** (`arenaPropsView.ts`), sem arte renderizada: um `Graphics` por adereço estático, para ordenar com os personagens por x + y (um `Graphics` único não ordena); braseiros (chama) e estandartes (ondulação) animam a cada quadro. Custo: algumas dezenas de objetos de exibição a mais por sala (12 ms de quadro em média na medição). A posição segue regras determinísticas (`arenaProps.ts`): nenhum adereço a menos de 2 células (Chebyshev) da área jogável, braseiros nas células ladrilhadas mais próximas dos cantos (tolerância de 4 células na ponte, 3 nas demais), adereços no centro da célula.
+- **Medalhão como uma única imagem** de 640×320 (5×5 células, mesma câmera dos tiles com escala ×5), posta no centro de um bloco 5×5 de `floor_slab` e tingida com o `floorTint` do tema.
+- **Tiles em pedra clara e neutra**, para o tint multiplicativo do tema (que só escurece) funcionar; quatro tiles novos (`floor_cracked`, `floor_slab`, `floor_carved`, `floor_moss`) além do medalhão. Musgo e entalhe são colocados pelo compositor (`ARENA_EXTRA_TILE_IDS`), não por peso no `ARENA_TILESET`; o tema ainda governa o musgo (`mossWeight` 0 = nenhum). Limiar de emenda entre tiles 25 → 40 e faixa de brilho recalibrada para a paleta clara.
+- **As quatro plantas** (`arenaPlan.ts`) anulam células da saia, sem nunca tocar a área jogável nem o anel de 1 célula ao redor dela: círculo (elipse em volta do retângulo), octógono (cantos cortados em diagonal), pátio (só até uma curta distância, com a borda externa em dentes de 4 de cada 6 células) e ponte (faixas largas ao longo dos lados da área jogável e uma passarela curta de cada lado).
+- **Céu** (`arenaSkyScene.ts`): degradê de fim de tarde, nuvens, marco dourado ao longe e névoa clara abaixo da arena.
+
 ### 5.7 Chefe
 
 O chefe hoje é o sprite do assaltante escalado 1,7× com tint vermelho-escuro e uma elipse pulsante. Passa a ter identidade própria, só na aparência.
