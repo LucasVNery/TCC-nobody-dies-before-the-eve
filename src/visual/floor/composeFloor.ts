@@ -13,7 +13,8 @@ export interface TileSet {
 }
 
 export interface FloorLayout {
-  tiles: string[][];
+  /** A null cell is "no floor" (outside the silhouette). */
+  tiles: (string | null)[][];
   playable: { col0: number; row0: number; cols: number; rows: number };
 }
 

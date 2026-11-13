@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { FLOOR_TILESET } from './composeFloor';
+import { ARENA_EXTRA_TILE_IDS, ARENA_TILESET } from '../arena/composeArena';
 import {
   FLOOR_TILE_IDS,
   FLOOR_TILE_KEYS,
@@ -175,7 +176,13 @@ function clipDiamond(png: Png, scale: number): Png {
   return { ...png, data };
 }
 
-const allTilesetIds = [...FLOOR_TILESET.border, ...FLOOR_TILESET.interior.map((t) => t.id)];
+const allTilesetIds = [
+  ...FLOOR_TILESET.border,
+  ...FLOOR_TILESET.interior.map((t) => t.id),
+  ...ARENA_TILESET.border,
+  ...ARENA_TILESET.interior.map((t) => t.id),
+  ...ARENA_EXTRA_TILE_IDS,
+];
 
 describe('floor tile assets', () => {
   it('every tile id has a texture key, a url and a PNG file, and covers the tileset', () => {
@@ -186,6 +193,7 @@ describe('floor tile assets', () => {
       expect(existsSync(publicPath(FLOOR_TILE_URLS[id])), `${id}.png exists`).toBe(true);
     }
     for (const id of allTilesetIds) expect(FLOOR_TILE_IDS).toContain(id);
+    for (const id of FLOOR_TILE_IDS) expect(allTilesetIds, `${id} is used by a tileset`).toContain(id);
   });
 
   it('loadFloorTiles queues one image per tile id and the medallion', () => {

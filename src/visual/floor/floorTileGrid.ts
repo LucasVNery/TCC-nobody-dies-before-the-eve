@@ -17,7 +17,7 @@ export function floorTileGrid(layout: FloorLayout, tileIds: readonly string[]): 
   });
   const indices = layout.tiles.map((row) =>
     row.map((id) => {
-      const i = indexOf.get(id);
+      const i = id === null ? undefined : indexOf.get(id);
       if (i === undefined) throw new Error(`floorTileGrid: unknown floor tile id "${id}"`);
       return i;
     }),
