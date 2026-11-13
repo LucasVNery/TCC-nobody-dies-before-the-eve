@@ -39,6 +39,12 @@ import { AnalysisPanel, RefreshGate } from '../debug/analysis/analysisPanel';
 import { PauseModel } from './pause/pauseModel';
 import { PauseOverlay } from './pause/pauseOverlay';
 import { loadingCurtain } from './LoadingScene';
+import { FlowModel } from '../visual/flow/flowModel';
+import { roomBannerLabel, roomEntryState } from '../visual/flow/roomEntry';
+import { arrivalState } from '../visual/flow/enemyArrival';
+import { DeathChoiceModel, deathScreenState } from '../visual/flow/deathScreen';
+import { RoomBannerView } from './view/roomBannerView';
+import { DeathScreenView } from './view/deathScreenView';
 
 const STEP_MS = 1000 / 60;
 const PERSIST_INTERVAL_MS = 2000;
@@ -93,6 +99,17 @@ export class ArenaScene extends Phaser.Scene {
    */
   private resumeGuard = false;
   private onPauseChange: (paused: boolean) => void = () => undefined;
+  /**
+   * Presentation holds read from the event bus (encounter start, room entry, death): while one is on, no step runs
+   * and no input reaches the player, exactly like the pause.
+   */
+  private flow = new FlowModel();
+  private deathChoice = new DeathChoiceModel();
+  private roomBanner!: RoomBannerView;
+  private deathView!: DeathScreenView;
+  /** Set when a room hold starts; the golden flash and the chime fire on the first frame its clock can run. */
+  private roomFxPending = false;
+  private playRoomSound: () => void = () => undefined;
 
   constructor() {
     super('ArenaScene');
@@ -121,6 +138,9 @@ export class ArenaScene extends Phaser.Scene {
     this.leaving = false;
     this.pause = new PauseModel();
     this.resumeGuard = false;
+    this.flow = new FlowModel();
+    this.deathChoice = new DeathChoiceModel();
+    this.roomFxPending = false;
     // Development keys: cloud mode only for an administrator; local mode as before (F4/F6 only with
     // ?boss=demo or in a dev build). Read from the account state when asked, never cached for the run.
     const account = accountFromRegistry(this.registry);
@@ -178,10 +198,20 @@ export class ArenaScene extends Phaser.Scene {
         this.choosePause();
       },
     });
+    this.roomBanner = new RoomBannerView(this);
+    this.deathView = new DeathScreenView(this, {
+      point: (i) => this.deathChoice.select(i), // drawn by the next update
+      choose: (i) => {
+        this.deathChoice.select(i);
+        this.chooseDeath();
+      },
+    });
     this.cameraRig.attach(this.world.playerSprite.gameObject, [
       ...this.air.objects,
       ...this.hud.objects,
       ...this.screenFx.objects,
+      ...this.roomBanner.objects,
+      ...this.deathView.objects,
       ...this.pauseView.objects,
     ]);
     const applyOptions = (o: ReturnType<typeof options.get>): void => {
@@ -201,6 +231,7 @@ export class ArenaScene extends Phaser.Scene {
       engine.setDucked(paused);
       engine.play(paused ? 'ui_select' : 'ui_move');
     };
+    this.playRoomSound = () => engine.play('room_enter');
 
     const keyboard = this.input.keyboard;
     if (!keyboard) throw new Error('Keyboard input plugin not available');
@@ -224,15 +255,18 @@ export class ArenaScene extends Phaser.Scene {
       forceBarrage: () => { if (session.ready) session.stack.director.debugBarrage(); },
       pause: () => this.togglePause(),
     }, gates);
-    // The pause menu's own keys (arrows and W/S choose, Enter confirms); inert while it is closed.
+    // The pause menu's and the death screen's own keys (arrows and W/S choose, Enter confirms); inert while neither
+    // is shown (the pause never opens over the death screen).
     const pauseKeys: [string, (e?: KeyboardEvent) => void][] = [
-      ['keydown-UP', () => this.movePause(-1)],
-      ['keydown-W', () => this.movePause(-1)],
-      ['keydown-DOWN', () => this.movePause(1)],
-      ['keydown-S', () => this.movePause(1)],
+      ['keydown-UP', () => this.moveMenu(-1)],
+      ['keydown-W', () => this.moveMenu(-1)],
+      ['keydown-DOWN', () => this.moveMenu(1)],
+      ['keydown-S', () => this.moveMenu(1)],
       // A held Enter repeats: only the first press confirms (a repeat must not reach the next screen).
       ['keydown-ENTER', (e?: KeyboardEvent) => {
-        if (!e?.repeat) this.choosePause();
+        if (e?.repeat) return;
+        if (this.dead()) this.chooseDeath();
+        else this.choosePause();
       }],
     ];
     for (const [event, fn] of pauseKeys) keyboard.on(event, fn);
@@ -256,6 +290,9 @@ export class ArenaScene extends Phaser.Scene {
       offOptions();
       for (const [event, fn] of pauseKeys) keyboard.off(event, fn);
       engine.setDucked(false);
+      // The death screen's desaturation is a postFX on the world camera and its zoom is held: both go with it.
+      this.deathView.setVisible(false);
+      this.cameraRig.releaseZoom();
       this.audio.stop();
       hotkeys.unbind();
       this.playerInput.destroy();
@@ -303,6 +340,19 @@ export class ArenaScene extends Phaser.Scene {
           // Cue-driven presentation (particles, afterimages): its own guard, for the same reason.
           try {
             const now = performance.now();
+            // The holds: a death wins over the next run's room and encounter logged in the same step.
+            this.flow.note(e);
+            if (e.type === 'player.death') {
+              world.freeze(true);
+              world.setPlayerFallen(true);
+              this.deathChoice.reset();
+              // Drawn at its first instant (all faded out) before it shows: a later death never flashes the old one.
+              this.deathView.render(deathScreenState(0), this.deathChoice.selected, null);
+              this.deathView.setVisible(true);
+            } else if (e.type === 'room.enter' && this.flow.phase === 'room') {
+              // Not under the death screen: there the next run's room waits for Jogar de novo.
+              this.roomFxPending = true;
+            }
             for (const cue of cuesFor(e)) {
               this.fx.handleCue(cue, stack.encounter, e, now);
               if (cue.id === 'player_hurt') this.screenFxModel.hurt(now);
@@ -316,7 +366,12 @@ export class ArenaScene extends Phaser.Scene {
             console.warn('[fx] failed to apply a cue', err);
           }
         });
-        this.loop = createFixedTimestepLoop(STEP_MS, (ms) => { stack.step(ms); world.recordStep(stack.encounter); });
+        this.loop = createFixedTimestepLoop(STEP_MS, (ms) => {
+          // A hold that started in an earlier step of this frame (a death above all) drops the frame's extra steps.
+          if (this.flow.holding) return;
+          stack.step(ms);
+          world.recordStep(stack.encounter);
+        });
       },
     });
     // Cloud mode never records into the pre-login database: without the account's store the run is
@@ -326,41 +381,91 @@ export class ArenaScene extends Phaser.Scene {
       if (alive) loadingCurtain(this).release();
     }).catch(() => undefined); // a failed start is reported where it happens; this chain only lowers the curtain
     void started.then(() => {
-      if (alive && account?.mode === 'cloud' && session.ready && session.status().store === 'memory') {
+      if (!alive || !session.ready) return;
+      // The first run's room hold (already started if its room.enter was seen; begin does not restart it).
+      const was = this.flow.phase;
+      this.flow.begin(0);
+      if (was !== 'room' && this.flow.phase === 'room') this.roomFxPending = true;
+      if (account?.mode === 'cloud' && session.status().store === 'memory') {
         this.hud.setNotice(UNSAVED_RUN_NOTICE);
       }
     });
   }
 
-  /** Nothing reaches or advances the run: paused, just resumed this input pass, or behind the loading curtain. */
+  /**
+   * Nothing reaches or advances the run: paused, just resumed this input pass, behind the loading curtain, or in a
+   * presentation hold (encounter, room, death).
+   */
   private frozen(): boolean {
-    return this.pause.open || this.resumeGuard || loadingCurtain(this).holding();
+    return this.pause.open || this.resumeGuard || loadingCurtain(this).holding() || this.flow.holding;
   }
 
-  /** Esc: opens or closes the pause (only once the run is playable, and never while leaving). */
+  /** On the death screen (the run behind it is already the next one). */
+  private dead(): boolean {
+    return this.flow.phase === 'death';
+  }
+
+  /** Esc: opens or closes the pause (only once the run is playable, never while leaving nor on the death screen). */
   private togglePause(): void {
-    if (!this.session.ready || this.leaving || loadingCurtain(this).holding()) return;
+    if (!this.session.ready || this.leaving || loadingCurtain(this).holding() || this.dead()) return;
     this.pause.toggle();
     this.applyPause();
   }
 
-  private movePause(delta: 1 | -1): void {
-    if (!this.pause.open || this.leaving) return;
-    this.pause.move(delta);
-    this.pauseView.render(this.pause.selected);
+  /** Arrows and W/S: the death screen's choice while it is shown, else the pause's (inert while closed). */
+  private moveMenu(delta: 1 | -1): void {
+    if (this.leaving) return;
+    if (this.dead()) this.deathChoice.move(delta); // drawn by the next update
+    else if (this.pause.open) {
+      this.pause.move(delta);
+      this.pauseView.render(this.pause.selected);
+    }
   }
 
   private choosePause(): void {
     if (this.leaving) return;
     const choice = this.pause.choose();
     if (choice === 'resume') this.applyPause();
-    else if (choice === 'menu') {
-      // The run is left as it is: what was already sent stays, nothing is waited for (the store flushes in the
-      // background on shutdown). The curtain covers the frozen arena, then the menu takes its place.
-      this.leaving = true;
-      this.onPauseChange(false);
-      void loadingCurtain(this).cover('leave').then(() => this.scene.start('MenuScene'));
-    }
+    else if (choice === 'menu') this.leaveToMenu();
+  }
+
+  /** Enter or a click on the death screen: nothing is taken before DEATH_ACCEPT_MS (a mashed button never skips it). */
+  private chooseDeath(): void {
+    if (this.leaving || this.flow.phase !== 'death') return;
+    const choice = this.deathChoice.choose(this.flow.elapsedMs);
+    if (choice === 'again') this.playAgain();
+    else if (choice === 'menu') this.leaveToMenu();
+  }
+
+  /** Jogar de novo: the next run (already started by the logic) shows from its room hold, with no glide nor grey. */
+  private playAgain(): void {
+    this.flow.confirmDeath();
+    this.deathView.setVisible(false);
+    this.cameraRig.releaseZoom();
+    // Unfrozen first (the held room is built now), then the fallen tint goes and one sync draws the new run.
+    this.world.freeze(false);
+    this.world.setPlayerFallen(false);
+    const encounter = this.session.stack.encounter;
+    // No step was recorded while frozen: two records of the new run's positions draw it where it is, not sliding
+    // from where the player fell.
+    this.world.recordStep(encounter);
+    this.world.recordStep(encounter);
+    this.world.sync(encounter, false, this.loop.alpha);
+    this.cameraRig.snap();
+    this.roomFxPending = true;
+    this.resumePlay();
+  }
+
+  /**
+   * Leaves the run for the menu (from the pause or the death screen): what was already sent stays, nothing is waited
+   * for (the store flushes in the background on shutdown). The curtain covers the frozen arena, then the menu takes
+   * its place. Only once: `leaving` blocks every later choice.
+   */
+  private leaveToMenu(): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.onPauseChange(false);
+    void loadingCurtain(this).cover('leave').then(() => this.scene.start('MenuScene'));
   }
 
   /** Shows or hides the panel after the model changed; a resume hands the held keys back to the player. */
@@ -368,12 +473,18 @@ export class ArenaScene extends Phaser.Scene {
     const open = this.pause.open;
     this.pauseView.setVisible(open);
     if (open) this.pauseView.render(this.pause.selected);
-    else {
-      this.resumeGuard = true;
-      this.playerInput.syncHeld(this.intents());
-      this.feedback.resume(performance.now());
-    }
+    else this.resumePlay();
     this.onPauseChange(open);
+  }
+
+  /**
+   * Input comes back (a pause closed, a hold ended): keys released during the stop are released in the run too, and
+   * the rest of this input pass is ignored (the click that resumed must not become an attack).
+   */
+  private resumePlay(): void {
+    this.resumeGuard = true;
+    this.playerInput.syncHeld(this.intents());
+    this.feedback.resume(performance.now());
   }
 
   /** Player intents for PlayerInput; only called while the session is ready. */
@@ -410,8 +521,10 @@ export class ArenaScene extends Phaser.Scene {
     this.air.update(frameMs, this.flashes, { x: cam.scrollX * cam.zoom, y: cam.scrollY * cam.zoom });
     const session = this.session;
     if (!session.ready) return;
-    // Read only (like the HUD): the boss room's warmer light follows the director's state.
-    this.air.setBossRoom(session.stack.director.inBossRoom);
+    const flow = this.flow;
+    // Read only (like the HUD): the boss room's warmer light follows the director's state. On the death screen the
+    // director is already in the next run, so the last frame is kept.
+    if (flow.phase !== 'death') this.air.setBossRoom(session.stack.director.inBossRoom);
     this.resumeGuard = false;
     // Paused (or leaving from the pause): nothing advances and nothing moves; the panel is drawn over the last frame.
     if (this.pause.open) return;
@@ -420,13 +533,46 @@ export class ArenaScene extends Phaser.Scene {
     const { encounter, director, accumulator } = session.stack;
     const { player, assaltante } = encounter;
 
-    this.playerInput.update();
-    const t0 = performance.now();
-    this.loop.advance(delta);
-    this.stepAvg.add(performance.now() - t0);
+    // A hold's clock only runs here, past the pause and the curtain.
+    if (this.roomFxPending && flow.phase === 'room') {
+      this.screenFxModel.roomChange(performance.now());
+      this.playRoomSound();
+    }
+    this.roomFxPending = false;
+    if (flow.tick(delta)) {
+      this.world.setArrival(null);
+      this.roomBanner.hide();
+      this.resumePlay();
+    }
+
+    if (flow.phase === 'death') {
+      // The last frame stays: no sync, HUD, effects nor sound updates; the screen fades in over it.
+      const s = deathScreenState(flow.elapsedMs);
+      this.screenFx.apply(this.screenFxModel.state(performance.now(), 0, this.flashes));
+      this.deathView.render(s, this.deathChoice.selected, flow.summary);
+      this.cameraRig.holdZoom(s.zoomK);
+      return;
+    }
+
+    const holding = flow.holding;
+    if (!holding) {
+      this.playerInput.update();
+      const t0 = performance.now();
+      this.loop.advance(delta);
+      this.stepAvg.add(performance.now() - t0);
+      // A death in this frame's steps: the logic is already in the next run, so nothing below may draw it. The
+      // death screen starts from the next frame over the frame already on screen.
+      // (Read through a call: the steps changed the phase after the check above.)
+      if (this.dead()) return;
+    }
 
     const snap = this.playerInput.snapshot();
-    this.world.sync(encounter, snap.move.dx !== 0 || snap.move.dy !== 0, this.loop.alpha);
+    this.world.sync(encounter, !holding && (snap.move.dx !== 0 || snap.move.dy !== 0), this.loop.alpha);
+    // A step of this frame may have started a hold (or the death, drawn from the next frame).
+    if (flow.phase === 'encounter' || flow.phase === 'room') this.world.setArrival(arrivalState(flow.elapsedMs));
+    if (flow.phase === 'room') {
+      this.roomBanner.render(roomBannerLabel(flow.roomIdx, director.inBossRoom), roomEntryState(flow.elapsedMs));
+    }
     this.cameraRig.update(delta);
     const sprite = this.world.assaltanteSprite;
     this.enemyHealth.update(performance.now(), {
