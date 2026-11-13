@@ -59,8 +59,18 @@ describe('LoaderModel', () => {
     expect(m.active(MIN_VISIBLE_MS + FADE_OUT_MS)).toBe(false);
   });
 
+  it('boot cover is opaque at once and releases after the minimum', () => {
+    const m = new LoaderModel();
+    m.cover(0, 'boot', true);
+    expect(m.alpha(0)).toBe(1);
+    expect(m.covered(0)).toBe(true);
+    m.release(10);
+    expect(m.alpha(MIN_VISIBLE_MS - 1)).toBe(1);
+    expect(m.active(MIN_VISIBLE_MS + FADE_OUT_MS)).toBe(false);
+  });
+
   it('has lines for every kind, and picks them by time without leaving the list', () => {
-    for (const kind of ['enter', 'leave'] as const) {
+    for (const kind of ['boot', 'enter', 'leave'] as const) {
       expect(LOADER_LINES[kind].length).toBeGreaterThan(1);
       for (let t = 0; t < 20000; t += 700) expect(LOADER_LINES[kind]).toContain(loaderLine(kind, t));
     }

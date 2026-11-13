@@ -4,7 +4,7 @@
 // cover() fades the curtain in; the scene switch waits for covered(); release() fades it out, but never before
 // it was on screen for MIN_VISIBLE_MS, so a fast load does not flicker.
 
-export type LoaderKind = 'enter' | 'leave';
+export type LoaderKind = 'boot' | 'enter' | 'leave';
 
 export const FADE_IN_MS = 260;
 export const FADE_OUT_MS = 420;
@@ -12,6 +12,7 @@ export const MIN_VISIBLE_MS = 900;
 const LINE_EVERY_MS = 1800;
 
 export const LOADER_LINES: Record<LoaderKind, readonly string[]> = {
+  boot: ['Despertando o mundo', 'Reunindo as lendas', 'Abrindo os portões'],
   enter: ['Erguendo as muralhas da arena', 'Acendendo os braseiros', 'Despertando os desafiantes', 'Afiando as lâminas'],
   leave: ['Recolhendo os estandartes', 'Retornando ao salão', 'Guardando as crônicas da batalha'],
 };
@@ -29,8 +30,9 @@ export class LoaderModel {
   private fadeOutAt: number | null = null;
   kind: LoaderKind = 'enter';
 
-  cover(nowMs: number, kind: LoaderKind): void {
-    const from = this.alpha(nowMs);
+  /** `instant`: opaque at once (the game opening), still held MIN_VISIBLE_MS from now. */
+  cover(nowMs: number, kind: LoaderKind, instant = false): void {
+    const from = instant ? 1 : this.alpha(nowMs);
     this.kind = kind;
     this.coverAt = nowMs - from * FADE_IN_MS;
     this.shownAt = nowMs;

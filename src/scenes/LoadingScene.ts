@@ -27,6 +27,8 @@ export class LoadingScene extends Phaser.Scene {
   private progress: number | null = null;
   private shownProgress = 0;
   private waiting: Array<() => void> = [];
+  /** release() came before create() (the menu is created first on boot). */
+  private releasedEarly = false;
 
   constructor() {
     // Active from boot and last in the scene list, so it is drawn above every other scene.
@@ -46,6 +48,10 @@ export class LoadingScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setShadow(0, 2, '#1b1d3a', 6, false, true);
     this.root = this.add.container(0, 0, [...this.backdrop.objects, this.art, this.title, this.line]).setVisible(false).setAlpha(0);
+    // The game opens behind the curtain. The menu is created before this scene and releases it from its own
+    // create(), which then found no curtain yet: that release was kept and is applied now.
+    this.model.cover(performance.now(), 'boot', true);
+    if (this.releasedEarly) this.release();
   }
 
   /** Brings the curtain up; resolves once it is opaque (the scene underneath can be swapped unseen). */
@@ -60,6 +66,10 @@ export class LoadingScene extends Phaser.Scene {
 
   /** The new scene is ready: the curtain goes down (after its minimum time on screen). */
   release(): void {
+    if (!this.root) {
+      this.releasedEarly = true; // before create(): see the boot cover there
+      return;
+    }
     this.progress = this.progress === null ? null : 1;
     this.model.release(performance.now());
   }
